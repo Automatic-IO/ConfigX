@@ -6,6 +6,14 @@ fixed:
   version: 1
 suggested: [identity]
 private: [user-data, network, storage, proxy, early-commands, late-commands, error-commands, debconf-selections]
+# Only these declared scalar fields are visible inside private storage.
+visible:
+  - storage.layout.match.serial
+  - storage.layout.match.path
+  - storage.layout.match.model
+  - storage.layout.match.vendor
+  - storage.config[].serial
+  - storage.config[].path
 inline: [identity.groups]
 outputOrder:
   "": [version, locale, keyboard, timezone, source, identity, storage, network, ssh, packages, updates, user-data, early-commands, late-commands, error-commands, shutdown]

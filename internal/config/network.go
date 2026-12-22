@@ -153,13 +153,6 @@ func checkRoutes(dev object, add netIssue) {
 	}
 }
 
-func (m *editor) hideInput(f *field) bool {
-	if f.network && !f.complex() {
-		return f.secret
-	}
-	return f.secret || m.profile.PrivatePath(f.path) || f.containsSecret()
-}
-
 // Paths in the form use * for map entries. Show the selected device and
 // access point while editing, without including names in the public preview.
 func (m *editor) displayPath(f *field) string {

@@ -19,7 +19,7 @@
           "description": "Prefer a unique serial. No match rule normally selects the largest disk. An empty rule can select any disk. Installation can erase data.",
           "type": "object",
           "properties": {
-            "serial": {"type": "string", "title": "Disk serial", "pattern": "\\S", "description": "Use the target machine’s ID_SERIAL. Wildcards may select more than one drive. Input is hidden."},
+            "serial": {"type": "string", "title": "Disk serial", "pattern": "\\S", "description": "Use the target machine’s ID_SERIAL. Wildcards may select more than one drive. Verify the serial before installing."},
             "path": {"type": "string", "title": "Device path", "pattern": "^/dev/\\S+", "description": "Use a whole disk such as /dev/nvme0n1. Device names can change across boots."},
             "model": {"type": "string", "title": "Model", "pattern": "\\S", "description": "Match ID_MODEL. Several drives can share a model."},
             "vendor": {"type": "string", "title": "Vendor", "pattern": "\\S", "description": "Match ID_VENDOR. Combine with a more specific rule."},

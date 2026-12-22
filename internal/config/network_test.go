@@ -129,7 +129,7 @@ func TestWrappedNetplanAndInstallationReview(t *testing.T) {
 	data := object{
 		"version": 1, "identity": object{"hostname": "demo", "username": "demo", "password": "$6$salt$protected"},
 		"network":  object{"network": object{"version": 2, "ethernets": object{"enp1s0.5": object{"mtu": 1400}}}},
-		"storage":  object{"layout": object{"name": "lvm", "match": object{"serial": "protected-identifier"}, "password": "protected-passphrase"}},
+		"storage":  object{"layout": object{"name": "lvm", "match": object{"serial": "example-serial"}, "password": "protected-passphrase"}},
 		"ssh":      object{"install-server": true, "allow-pw": false, "authorized-keys": []any{"ssh-ed25519 protected-key"}},
 		"shutdown": "poweroff", "source": object{"id": "ubuntu-desktop-minimal"}}
 	m := ubuntuEditor(t, data)
@@ -145,7 +145,7 @@ func TestWrappedNetplanAndInstallationReview(t *testing.T) {
 		t.Fatal("lost nested settings")
 	}
 	review := strings.Join(m.reviewRows(), "\n")
-	for _, want := range []string{"Match by serial", "passphrase configured", "DHCP", "Server enabled", "passwords disabled", "ubuntu-desktop-minimal", "Power off", "demo"} {
+	for _, want := range []string{"Match by serial example-serial", "passphrase configured", "DHCP", "Server enabled", "passwords disabled", "ubuntu-desktop-minimal", "Power off", "demo"} {
 		if !strings.Contains(review, want) {
 			t.Fatal("missing", want)
 		}

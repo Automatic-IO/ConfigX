@@ -24,8 +24,11 @@ func (f *field) containsSecret() bool {
 // Build a separate, redacted document. Unknown properties are masked, even
 // if additionalProperties permits them in the serialized configuration.
 func (m *editor) redact(f *field, v any) any {
-	if f == nil || f.secret || m.profile.PrivatePath(f.path) {
+	if f == nil || f.secret {
 		return masked
+	}
+	if m.profile.PrivatePath(f.path) {
+		return m.privatePreview(f, v)
 	}
 	if v == nil {
 		return nil
@@ -173,6 +176,9 @@ func (m *editor) preview(width int) []string {
 
 func (m *editor) View() string {
 	width := max(20, m.width-2)
+	if m.reveal && m.canReveal() {
+		return m.revealView(width)
+	}
 	if m.previewFull || m.previewFocus && m.width < splitWidth {
 		return strings.Join(m.preview(width), "\n")
 	}

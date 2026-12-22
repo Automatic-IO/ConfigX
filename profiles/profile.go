@@ -15,18 +15,18 @@ import (
 var files embed.FS
 
 type Profile struct {
-	OutputOrder                       map[string][]string          `yaml:"outputOrder"`
-	ChoicesFile                       string                       `yaml:"choicesFile"`
-	Choices                           map[string]map[string]string `yaml:"-"`
-	CloudConfigKey                    string                       `yaml:"cloudConfigKey"`
-	Title                             string
-	Match, Suggested, Private, Inline []string
-	Alternatives                      map[string][]string
-	Fixed                             map[string]any
-	Hints, Rules                      map[string]string
-	RequireAny                        []string `yaml:"requireAny"`
-	WarningUnless                     string   `yaml:"warningUnless"`
-	Warning                           string
+	OutputOrder                                map[string][]string          `yaml:"outputOrder"`
+	ChoicesFile                                string                       `yaml:"choicesFile"`
+	Choices                                    map[string]map[string]string `yaml:"-"`
+	CloudConfigKey                             string                       `yaml:"cloudConfigKey"`
+	Title                                      string
+	Match, Suggested, Private, Inline, Visible []string
+	Alternatives                               map[string][]string
+	Fixed                                      map[string]any
+	Hints, Rules                               map[string]string
+	RequireAny                                 []string `yaml:"requireAny"`
+	WarningUnless                              string   `yaml:"warningUnless"`
+	Warning                                    string
 }
 
 var builtins = load()

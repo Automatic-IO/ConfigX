@@ -2,7 +2,7 @@ package config
 
 import (
 	"fmt"
-	"regexp"
+
 	"slices"
 	"strings"
 
@@ -23,9 +23,7 @@ func (m *editor) installer() object {
 	return m.data
 }
 
-var diskDevice = regexp.MustCompile(`^/dev/(?:[svh]d[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$`)
-
-func diskReview(storage object) (string, string) {
+func (m *editor) diskReview(storage object) (string, string) {
 	if actions, ok := storage["config"].([]any); ok {
 		disks, encrypted := 0, 0
 		for _, item := range actions {
@@ -52,12 +50,13 @@ func diskReview(storage object) (string, string) {
 		case len(rules) == 0:
 			target = "Any disk · empty match"
 		default:
+			shown := m.visibleDiskMatch(storage)
 			var labels []string
 			for _, k := range []string{"serial", "path", "model", "vendor", "ssd", "size"} {
 				if v, set := rules[k]; set {
 					label := k
-					if path, ok := v.(string); k == "path" && ok && diskDevice.MatchString(path) {
-						label = path
+					if text, ok := shown[k].(string); ok && text != masked {
+						label += " " + clean(text)
 					}
 					if k == "size" && (v == "largest" || v == "smallest") {
 						label = v.(string)
@@ -133,7 +132,7 @@ func (m *editor) reviewRows() []string {
 		return m.summary()
 	}
 	storage, _ := data["storage"].(object)
-	target, layout := diskReview(storage)
+	target, layout := m.diskReview(storage)
 	account := "Check login in user-data"
 	if id, ok := data["identity"].(object); ok {
 		account = "Installer account configured"

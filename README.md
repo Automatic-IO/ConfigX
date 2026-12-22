@@ -73,6 +73,7 @@ for full-screen YAML at any width.
 | Tab | Focus the YAML pane or return to the form |
 | F2 | Toggle full-screen preview |
 | F3 | Compare the applied values with the input file |
+| F4 | Reveal or hide the current masked text field while editing |
 | F5 | List schema and profile issues, then press Enter to locate one |
 | r or Ctrl+S | Open review |
 | s | Confirm the write from a valid review screen |
@@ -89,6 +90,12 @@ suggestions. The installer determines which values it supports.
 Type in a choice menu to filter alternatives or enum values. Use the
 arrow keys and Enter to select a result. In the YAML pane, scroll with
 ↑ ↓, Page Up, Page Down, Home or End. Pan long lines with ← →.
+
+While editing a hidden text field, **F4** briefly shows your pending input.
+If the input is empty, it shows the saved value without copying it into the
+edit buffer. **F4** or **Esc** hides it again. The view closes after 10 seconds
+or on the next keypress. Only reveal credentials on a private terminal.
+Raw JSON sections have no reveal shortcut.
 
 The preview masks sensitive fields, profile-private sections and values
 without an identifiable schema. It shows the last applied edit, so press
@@ -384,7 +391,11 @@ offers **scaled** or **all**. An encryption passphrase is hidden in the editor
 but stored in plaintext in the saved file.
 
 Open **Target disk → Disk serial** and enter the target machine’s ID_SERIAL.
-ConfigX writes matching rules without probing or modifying any disks.
+To select by path, open **Target disk → Device path**. The editor displays
+the current path and lets you edit it directly. Serial, model, vendor and
+path are visible in the editor, YAML preview and diff. Storage passphrases
+stay masked unless you press **F4** in the password field. ConfigX writes
+matching rules without probing or modifying any disks.
 **Installation can erase the selected drive.** Without a match, Ubuntu normally
 selects the largest disk. An empty match can select any disk. Verify the match
 and [installer support for your layout](https://canonical-subiquity.readthedocs-hosted.com/en/latest/reference/autoinstall-reference.html#storage)
@@ -421,8 +432,7 @@ and additional keys survive guided edits.
 
 Press **r** to check disk selection, partitioning and encryption, network
 addressing, the account, SSH settings, installation source and shutdown
-action. Scroll for individual fields. For private selectors such as disk
-serials, the review shows the kind of match. Verify the actual match on
+action. Scroll for individual fields. Review the disk identifiers and verify the match on
 the target before installing. Press **Esc** to revise or **s** to save.
 
 #### Check readiness
@@ -476,6 +486,14 @@ editor order, hints, branch labels and preview privacy. Matching uses the
 schema contents and is independent of the file name. The binary embeds
 `profiles/*/profile.yaml` at build time. Rebuild after editing a profile.
 A schema with no matching profile uses the generic editor.
+
+### Field visibility
+
+A profile can list exact scalar paths in `visible` to show selected fields
+inside a `private` section. The Ubuntu profile includes
+`storage.layout.match.serial` and `storage.config[].path`, for example.
+Schema sensitivity, `--sensitive` and password or token detection take
+precedence over visibility. Unrecognized storage extensions stay masked.
 
 ### YAML field order
 

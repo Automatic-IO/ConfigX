@@ -64,6 +64,9 @@ type editor struct {
 	choices                       []any
 	choice, scroll, width, height int
 	message                       string
+	visible                       []string
+	reveal                        bool
+	revealID                      uint64
 	saved, draft                  bool
 }
 
@@ -90,6 +93,13 @@ func edit(root *field, data object, o Options) error {
 
 func newEditor(root *field, data object, o Options) *editor {
 	m := &editor{root: root, data: data, opts: o, profile: profileFor(root), width: 80, height: 24}
+	m.visible = m.profile.Visible
+	if o.envelope.cloudRoot && o.envelope.ubuntu != nil {
+		m.visible = slices.Clone(m.visible)
+		for _, path := range profileFor(&field{schema: o.envelope.ubuntu}).Visible {
+			m.visible = append(m.visible, "autoinstall."+path)
+		}
+	}
 	m.opts.envelope.setOrder(m.profile)
 	m.open(root, data)
 	if len(root.branches) > 0 {
@@ -280,6 +290,13 @@ func (m *editor) beginTyped(f *field) tea.Cmd {
 	return m.raw(f)
 }
 
+func (m *editor) hideInput(f *field) bool {
+	if (f.network && !f.complex()) || m.visibleField(f) {
+		return f.secret
+	}
+	return f.secret || m.profile.PrivatePath(f.path) || f.containsSecret()
+}
+
 func (m *editor) raw(f *field) tea.Cmd {
 	m.pending = f
 	v, exists := m.values[f.key()]
@@ -315,6 +332,7 @@ func (m *editor) apply(f *field, v any) {
 }
 
 func (m *editor) closeInput() {
+	m.reveal = false
 	m.mode = browse
 	m.box = textinput.Model{}
 	m.pending = nil
@@ -334,6 +352,10 @@ func (m *editor) back() {
 
 func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch key := msg.(type) {
+	case concealMsg:
+		if uint64(key) == m.revealID {
+			m.reveal = false
+		}
 	case tea.WindowSizeMsg:
 		pinned := m.mode == changes && m.changeScroll > 0 && m.changeScroll+m.capacity() >= len(m.changeRows)
 		m.width, m.height = key.Width, key.Height
@@ -361,6 +383,15 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 	k := key.String()
+	if m.reveal {
+		m.reveal = false
+		if key.Type == tea.KeyF4 || k == "esc" {
+			return nil
+		}
+	}
+	if key.Type == tea.KeyF4 && m.canReveal() {
+		return m.revealField()
+	}
 	if k == "f2" {
 		m.previewFull = !m.previewFull
 		m.previewFocus = false

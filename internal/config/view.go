@@ -78,6 +78,12 @@ func (m *editor) status(f *field, values object) string {
 	if f.network && !f.secret && m.section.network && m.mode != review {
 		return networkStatus(f, v)
 	}
+	if m.visibleField(f) {
+		if !f.accepts(v) {
+			return "! invalid"
+		}
+		return clean(fmt.Sprint(v))
+	}
 	if f.storage && !f.secret {
 		return f.storageStatus(v)
 	}
@@ -363,7 +369,7 @@ func (m *editor) form(w int) string {
 					name += " ›"
 				}
 				limit := max(8, left/3)
-				if slices.Contains(m.profile.Inline, item.path) {
+				if m.visibleField(item) || slices.Contains(m.profile.Inline, item.path) {
 					limit = max(limit, left-ansi.StringWidth(name)-5)
 				}
 				value := ansi.Truncate(m.status(item, m.values), limit, "…")
@@ -412,8 +418,13 @@ func (m *editor) form(w int) string {
 			line(accent.Render(" " + clean(label)))
 			foot = m.box.View()
 			hint = "Enter Apply   Esc Discard   Ctrl+C Cancel"
-			if m.mode == input && f.secret && m.profile.Hints[f.path] != "" {
-				hint = m.profile.Hints[f.path]
+			if m.canReveal() {
+				hint = "F4 Reveal   Enter Apply   Esc Discard"
+				if m.box.Value() == "" {
+					if _, exists := m.values[f.key()]; exists {
+						hint = "F4 Reveal saved value   Enter Keep   Esc Back"
+					}
+				}
 			}
 		default:
 			if m.section.network && m.section.extra != nil {

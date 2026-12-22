@@ -23,8 +23,6 @@ func (f *field) storageChoice(value string) string {
 	return ""
 }
 
-// Only show fixed choices and counts in the form. Keep free text, disk
-// identifiers and the entire YAML preview private.
 func (f *field) storageStatus(v any) string {
 	if f.schema.Enum != nil && f.schema.Validate(v) == nil {
 		if choice, ok := v.(string); ok {

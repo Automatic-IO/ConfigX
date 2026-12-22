@@ -29,6 +29,8 @@ func keypress(m *editor, key string) {
 	switch key {
 	case "enter":
 		k.Type = tea.KeyEnter
+	case "f4":
+		k.Type = tea.KeyF4
 	case "esc":
 		k.Type = tea.KeyEsc
 	case "down":

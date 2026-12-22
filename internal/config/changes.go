@@ -31,10 +31,22 @@ func (m *editor) diff() []string {
 				}
 			}
 			slices.Sort(keys)
+			hiddenChange := false
 			for _, key := range keys {
 				old, exists := before[key]
 				now, present := after[key]
+				_, showOld := left[key]
+				_, showNew := right[key]
+				if !showOld && !showNew {
+					if exists != present || !reflect.DeepEqual(old, now) {
+						hiddenChange = true
+					}
+					continue
+				}
 				walk(strings.TrimPrefix(path+"."+clean(key), "."), old, now, left[key], right[key], exists, present)
+			}
+			if hiddenChange {
+				lines = append(lines, "~ "+path+"   hidden value changed")
 			}
 			return
 		}
