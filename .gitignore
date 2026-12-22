@@ -6,3 +6,4 @@
 configx-draft-*.yaml
 .env*
 !.env.example
+/dist/

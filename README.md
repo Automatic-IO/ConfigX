@@ -3,6 +3,22 @@
 Generate a YAML configuration from a JSON Schema written in YAML or JSON.
 Use the same schema for terminal prompts, automation and validation.
 
+## Verify a Linux amd64 release
+
+Download the binary archive, source archive and `SHA256SUMS` from the same
+release into an empty directory. For v0.1.0, use the following commands
+once the release is available. Stop if either checksum fails.
+
+```sh
+sha256sum --strict -c SHA256SUMS &&
+  tar -xzf configx-v0.1.0-linux-amd64.tar.gz &&
+  ./configx-v0.1.0-linux-amd64/configx version
+```
+
+Run `./configx-v0.1.0-linux-amd64/configx` to open the launcher. Each binary
+archive includes the examples, license, dependency notices, pinned schema
+references and a build record. Check the release notes for the commit ID.
+
 ## Build and install on Linux
 
 With Go 1.25 or newer and Task v3, run these commands from the repository root.
@@ -816,7 +832,11 @@ not measure hardware compatibility or successful execution of every module.
 
 ## Development
 
-See the [v0.1.0 release checklist](docs/release-v0.1.0.md) for verification results and publication steps.
+See the [v0.1.0 release checklist](docs/release-v0.1.0.md) for verification
+results and publication steps. From a clean Linux amd64 checkout, run
+`task release:preview` for local archives and `task release:test` to check
+tag handling, reproducibility, source builds and checksum failures in a
+temporary clone of HEAD.
 
 Run `task check` for inventory, Go race tests, vet, terminal tests,
 delivery checks and disposable seed preparation. The delivery checks use

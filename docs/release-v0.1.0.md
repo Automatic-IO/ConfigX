@@ -30,10 +30,37 @@ Record the final release commit and artifact digests in the release notes.
       A volume configured with `autosel: 0` still needs manual selection.
 
 The separate Canonical pre-validator was skipped because `SUBIQUITY_VALIDATOR`
-was unset. Physical machines, firmware, USB delivery and other Ubuntu images
-remain unverified. For broader compatibility claims, run the
+was unset.
+
+A separate physical USB test installed **Full Ubuntu Desktop 26.04.1**
+on an HP EliteDesk 800 G4 SFF using Ventoy with automatic selection.
+After installation, SSH confirmed UEFI boot from NVMe, Secure Boot enabled,
+the full desktop package, Wi-Fi and the graphical login service. The first
+USB boot needed manual attention for Secure Boot. The subsequent Minimal
+template with recommended drivers and all updates passed static validation
+only. Other hardware and Ubuntu images remain unverified. For broader compatibility claims, run the
 [VM matrix](../README.md#disposable-ubuntu-vm-tests) with all four images.
 The repository's standard VM runner uses NoCloud and bypasses Ventoy.
+
+## Packaging rehearsal
+
+Use Linux amd64 with Go 1.25+, Task v3, Bash, GNU tar, gzip, coreutils,
+Git and Python 3.12+. Start from a clean checkout.
+
+- `task release:preview` writes to `dist/preview-<short-commit>/`.
+- `task release:test` exercises packaging in a temporary clone of HEAD.
+  It creates local test tags inside the clone and never pushes them.
+- `task release:package TAG=v0.1.0` requires the existing tag to resolve
+  to HEAD. It checks the embedded revision, executable version and checksums
+  and runs smoke tests on the extracted binary. Move any existing output
+  aside before repeating a build.
+
+The [release workflow](../.github/workflows/release.yml) accepts a manual
+preview run or a version tag push. Manual runs only upload workflow artifacts.
+A stable `vX.Y.Z` tag runs the checks and builds two archives and
+`SHA256SUMS`. A separate job verifies the remote commit and creates a
+**draft** with those three assets. Review the notes and test downloaded
+assets before making the draft public. Existing releases are never replaced.
 
 ## Before publishing
 
@@ -42,7 +69,7 @@ The repository's standard VM runner uses NoCloud and bypasses Ventoy.
 - [ ] Review the license, embedded schemas, dependency notices and source
       distribution. Exclude local configurations, real environment files,
       credentials, disk images and test logs from every archive.
-- [ ] Draft notes covering the action-first CLI, retired commands, new
+- [x] [Draft notes](releases/v0.1.0.md) covering the action-first CLI, retired commands, new
       `--from`, `--format` and `--image` flags, overwrite protection, local
       `.env` precedence and the limits of deployment checks.
 - [ ] Refresh remote refs and tags. Confirm the intended release branch,

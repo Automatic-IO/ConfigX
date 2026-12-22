@@ -47,3 +47,20 @@ tasks:
       - python3 tests/cloud.py
       - python3 tests/autoinstall.py "$AUTOINSTALL_SCHEMA"
       - python3 tests/vm/desktop.py --prepare-only
+
+  release:preview:
+    desc: Build and verify Linux amd64 archives for a clean commit
+    cmds:
+      - bash scripts/release.sh --preview
+
+  release:package:
+    desc: Build and verify Linux amd64 archives for a local vX.Y.Z tag at HEAD
+    env:
+      RELEASE_TAG: '{{.TAG | default ""}}'
+    cmds:
+      - bash scripts/release.sh "$RELEASE_TAG"
+
+  release:test:
+    desc: Exercise release tags and packaging in a disposable clone of HEAD
+    cmds:
+      - python3 tests/release.py
