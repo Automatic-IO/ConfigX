@@ -68,6 +68,7 @@ type editor struct {
 	optionSearch                 string
 	suggestions                  map[string]string
 	previewFull, previewFocus    bool
+	previewCopy                  bool
 	previewOffset, previewColumn int
 	yamlLines                    []string
 
@@ -89,7 +90,7 @@ func edit(root *field, data object, o *Options) error {
 		return errors.New("interactive editor needs a terminal (use --non-interactive)")
 	}
 	m := newEditor(root, data, *o)
-	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr)).Run()
+	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(os.Stderr)).Run()
 	if err != nil {
 		return err
 	}
@@ -384,6 +385,8 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if uint64(key) == m.revealID {
 			m.reveal = false
 		}
+	case tea.MouseMsg:
+		m.previewMouse(key)
 	case tea.WindowSizeMsg:
 		pinned := m.mode == changes && m.changeScroll > 0 && m.changeScroll+m.capacity() >= len(m.changeRows)
 		m.width, m.height = key.Width, key.Height
@@ -394,7 +397,7 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.resizeArea()
 		}
 		m.box.Width = m.inputWidth()
-		m.previewOffset = 0
+		m.clampPreview()
 		m.previewColumn = 0
 	case tea.KeyMsg:
 		if key.Type == tea.KeyCtrlC {
@@ -462,12 +465,26 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 			return m.startArea()
 		}
 	}
+	if m.previewCopy {
+		switch k {
+		case "esc", "c", "tab", "shift+tab", "f2":
+			m.previewCopy = false
+			return tea.EnableMouseCellMotion
+		}
+		m.previewKey(k)
+		return nil
+	}
 	if k == "f2" {
 		m.previewFull = !m.previewFull
 		m.previewFocus = false
 		return nil
 	}
 	if m.previewFull || m.previewFocus {
+		if k == "c" {
+			m.previewCopy = true
+			m.previewColumn = 0
+			return tea.DisableMouse
+		}
 		m.previewKey(k)
 		return nil
 	}

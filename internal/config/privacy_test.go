@@ -56,7 +56,7 @@ func TestStorageFieldPrivacy(t *testing.T) {
 	}}
 	m := storageEditor(t, data)
 	for _, view := range []string{strings.Join(m.previewLines(), "\n"), strings.Join(m.diff(), "\n")} {
-		for _, want := range []string{"sample-model", "sample-vendor", "sample-serial", "manual-serial", "/dev/vdb", "/dev/vdc"} {
+		for _, want := range []string{"lvm", "sample-model", "sample-vendor", "sample-serial", "manual-serial", "/dev/vdb", "/dev/vdc"} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("missing %s", want)
 			}

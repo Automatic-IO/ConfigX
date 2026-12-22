@@ -9,6 +9,7 @@ interactive: [locale, refresh-installer, keyboard, source, network, proxy, apt, 
 private: [user-data, network, storage, proxy, early-commands, late-commands, error-commands, debconf-selections]
 # Only these declared scalar fields are visible inside private storage.
 visible:
+  - storage.layout.name
   - storage.layout.match.serial
   - storage.layout.match.path
   - storage.layout.match.model

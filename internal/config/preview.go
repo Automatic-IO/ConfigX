@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -83,7 +84,6 @@ func (m *editor) redact(f *field, v any) any {
 func (m *editor) invalidate() {
 	m.findings = nil
 	m.yamlLines = nil
-	m.previewOffset = 0
 	m.previewColumn = 0
 }
 
@@ -94,12 +94,57 @@ func (m *editor) previewLines() []string {
 			return []string{"Cannot render YAML"}
 		}
 		m.yamlLines = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+		m.clampPreview()
 	}
 	return m.yamlLines
 }
 
+func (m *editor) clampPreview() {
+	if m.yamlLines != nil {
+		m.previewOffset = min(max(0, m.previewOffset), max(0, len(m.yamlLines)-m.previewHeight()))
+	}
+}
+
+// Return the first YAML column, or -1 while the preview is hidden.
+// Rendering and mouse hit testing must agree at the split-width boundary.
+func (m *editor) previewStart() int {
+	if m.mode >= passwordNew && m.mode <= keyPath || m.reveal && m.canReveal() {
+		return -1
+	}
+	if m.previewCopy || m.previewFull || m.previewFocus && m.width < splitWidth {
+		return 0
+	}
+	if m.width < splitWidth || m.mode == review || m.mode == changes || m.mode == problems || ((m.section.storage || m.section.network) && !m.previewFocus) {
+		return -1
+	}
+	width := m.width - 2
+	left := width * 62 / 100
+	if width >= 120 {
+		left = max(74, left)
+	}
+	return left + 3
+}
+
+func (m *editor) previewMouse(event tea.MouseMsg) {
+	if m.previewCopy || event.Button != tea.MouseButtonWheelUp && event.Button != tea.MouseButtonWheelDown {
+		return
+	}
+	start := m.previewStart()
+	if start < 0 || event.X < start || event.X >= m.width || event.Y < 0 || event.Y >= m.height {
+		return
+	}
+	m.previewLines()
+	const step = 3
+	if event.Button == tea.MouseButtonWheelUp {
+		m.previewOffset -= step
+	} else {
+		m.previewOffset += step
+	}
+	m.clampPreview()
+}
+
 func (m *editor) previewKey(k string) {
-	end := max(0, len(m.previewLines())-m.previewHeight())
+	m.previewLines()
 	switch k {
 	case "tab", "esc", "shift+tab":
 		m.previewFocus = false
@@ -116,7 +161,7 @@ func (m *editor) previewKey(k string) {
 		m.previewOffset = 0
 		m.previewColumn = 0
 	case "end":
-		m.previewOffset = end
+		m.previewOffset = len(m.yamlLines)
 	case "right":
 		for _, line := range m.previewLines() {
 			if ansi.StringWidth(line) > m.previewColumn+10 {
@@ -127,7 +172,7 @@ func (m *editor) previewKey(k string) {
 	case "left":
 		m.previewColumn = max(0, m.previewColumn-10)
 	}
-	m.previewOffset = max(0, min(end, m.previewOffset))
+	m.clampPreview()
 }
 
 func (m *editor) previewHeight() int { return max(1, m.height-5) }
@@ -151,6 +196,9 @@ func (m *editor) preview(width int) []string {
 	h := m.previewHeight()
 	start := min(m.previewOffset, max(0, len(text)-h))
 	title := fmt.Sprintf(" YAML  ·  %d–%d / %d", start+1, min(start+h, len(text)), len(text))
+	if m.previewCopy {
+		title = " Copy · Drag to select · Ctrl+Shift+C · Esc Back"
+	}
 	focus := m.previewFocus || m.previewFull
 	style := accent
 	if focus {
@@ -161,14 +209,19 @@ func (m *editor) preview(width int) []string {
 		row := ""
 		if n := start + i; n < len(text) {
 			raw := clean(text[n])
-			raw = ansi.Truncate(ansi.Cut(raw, m.previewColumn, ansi.StringWidth(raw)), max(1, width-6), "…")
-			row = muted.Render(fmt.Sprintf("%4d  ", n+1)) + highlight(raw)
+			row = ansi.Cut(raw, m.previewColumn, ansi.StringWidth(raw))
+			if !m.previewCopy {
+				row = muted.Render(fmt.Sprintf("%4d  ", n+1)) + highlight(ansi.Truncate(row, max(1, width-6), "…"))
+			}
 		}
 		lines = append(lines, ansi.Truncate(row, width, "…"))
 	}
-	help := "Tab Focus  F2 Expand"
+	help := "Wheel ↕  Tab Focus  F2 Full"
 	if focus {
-		help = "↑↓ Scroll  ←→ Pan  Esc Back"
+		help = "c Copy  ↑↓ Scroll  ←→ Pan  Esc Back"
+	}
+	if m.previewCopy {
+		help = "↑↓ Scroll  ←→ Pan  Esc Back · Only visible text is selected"
 	}
 	lines = append(lines, muted.Render(strings.Repeat("─", width)), ansi.Truncate(help, width, "…"))
 	return lines
@@ -189,7 +242,8 @@ func (m *editor) View() string {
 	if m.reveal && m.canReveal() {
 		return m.revealView(width)
 	}
-	if m.previewFull || m.previewFocus && m.width < splitWidth {
+	start := m.previewStart()
+	if start == 0 {
 		return strings.Join(m.preview(width), "\n")
 	}
 	if m.mode == changes {
@@ -198,13 +252,10 @@ func (m *editor) View() string {
 	if m.mode == problems {
 		return m.problemView()
 	}
-	if m.width < splitWidth || m.mode == review || ((m.section.storage || m.section.network) && !m.previewFocus) {
+	if start < 0 {
 		return m.form(width)
 	}
-	left := width * 62 / 100
-	if width >= 120 {
-		left = max(74, left)
-	}
+	left := start - 3
 	form := strings.Split(m.form(left), "\n")
 	pane := m.preview(width - left - 3)
 	for i := range pane {

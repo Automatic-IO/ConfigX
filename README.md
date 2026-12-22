@@ -76,10 +76,12 @@ for full-screen YAML at any width.
 | e | Enter raw JSON for a compound leaf |
 | b | Reopen the type selector for a root with alternatives |
 | u / U | Undo or redo an applied edit, up to 50 steps |
+| Mouse wheel or trackpad | Scroll over the YAML preview without changing form focus |
 | Tab | Focus the YAML pane or return to the form |
 | F1 or ? | Show field help and editor shortcuts |
 | Ctrl+F | Find a nested field by path and jump to its nearest editable parent |
 | F2 | Toggle full-screen preview |
+| c in the focused preview | Show masked YAML without line numbers. Drag to select and use your terminal’s Copy shortcut (usually Ctrl+Shift+C on Linux). Esc returns to the preview and restores mouse scrolling. |
 | F3 | Compare the applied values with the input file |
 | F4 | Reveal or hide the current masked text field while editing |
 | F5 | List schema and profile issues, then press Enter to locate one |
@@ -102,7 +104,9 @@ use ↑ and ↓ to highlight **Italian (Italy)** and press **Enter** to save
 suggestions. The installer determines which values it supports.
 
 Type in a choice menu to filter alternatives or enum values. Use the
-arrow keys and Enter to select a result. In the YAML pane, scroll with
+arrow keys and Enter to select a result. Hover over the YAML pane and
+scroll with the mouse wheel or a two-finger gesture in terminals that
+forward wheel events. For keyboard scrolling, press **Tab** or **F2**, then use
 ↑ ↓, Page Up, Page Down, Home or End. Pan long lines with ← →.
 
 While editing a hidden text field, **F4** briefly shows your pending input.
@@ -422,8 +426,8 @@ but stored in plaintext in the saved file.
 
 Open **Target disk → Disk serial** and enter the target machine’s ID_SERIAL.
 To select by path, open **Target disk → Device path**. The editor displays
-the current path and lets you edit it directly. Serial, model, vendor and
-path are visible in the editor, YAML preview and diff. Storage passphrases
+the current path and lets you edit it directly. The layout name, serial, model, vendor
+and path are visible in the editor, YAML preview and diff. Storage passphrases
 stay masked unless you press **F4** in the password field. ConfigX writes
 matching rules without probing or modifying any disks.
 **Installation can erase the selected drive.** Without a match, Ubuntu normally
