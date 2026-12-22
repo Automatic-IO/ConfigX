@@ -246,7 +246,7 @@ func (m *editor) toolView(w int) string {
 	case helpPanel:
 		rows = append(rows, "Field help", "")
 		rows = append(rows, m.detail(m.current(), w)...)
-		rows = append(rows, "", "Ctrl+F  Find a field anywhere", "F8  Setup checklist · Enter opens a section", "F9  Load an Ubuntu ISO · Tab completes paths", "F10  Save as template · choose fields to customize", "F6  Create password at identity.password or users[].passwd", "Ctrl+O  Import an SSH public key while entering a key", "F7  Multiline text · Ctrl+S applies", "F2  YAML preview · c  Select and copy in preview", "F3  Changes · F4  Reveal", "F5  Find and repair issues", "a  Add · d  Delete · u/U  Undo/redo", "r  Review · s  Save · d  Save incomplete draft", "Ctrl+A  Save as a new file from Ubuntu review")
+		rows = append(rows, "", "Ctrl+F  Find a field anywhere", "F8  Setup checklist · Enter opens a section", "F9  Load an Ubuntu ISO · Tab completes paths", "F10  Save as template · choose fields to customize", "F6  Create password at identity.password or users[].passwd", "Ctrl+P  Verify a login password on the selected field", "Ctrl+O  Import an SSH public key while entering a key", "F7  Multiline text · Ctrl+S applies", "F2  YAML preview · c  Select and copy in preview", "F3  Changes · F4  Reveal", "F5  Find and repair issues", "a  Add · d  Delete · u/U  Undo/redo", "r  Review · s  Save · d  Save incomplete draft", "Ctrl+A  Save as a new file from Ubuntu review")
 		m.scroll = min(m.scroll, max(0, len(rows)-h))
 		rows = rows[m.scroll:min(len(rows), m.scroll+h)]
 	case multiline:

@@ -1,10 +1,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/sergeymakinen/go-crypt"
 	"github.com/sergeymakinen/go-crypt/sha512"
 )
 
@@ -117,6 +119,27 @@ func (m *editor) loginPassword(f *field) bool {
 	return path == "identity.password" && f.secret || path == "users[].passwd" || path == "users[].hashed_passwd"
 }
 
+func (m *editor) verifyLoginPassword(f *field) tea.Cmd {
+	hash, _ := m.values[f.key()].(string)
+	if hash == "" {
+		m.message = "No password set · F6 to create one"
+		return nil
+	}
+	// A configuration can supply its own cost. Bound the work on the UI thread.
+	_, rounds, err := sha512.Params(hash)
+	if err != nil || rounds < sha512.MinRounds {
+		m.message = "Verification requires a valid SHA-512 crypt ($6$) hash"
+		return nil
+	}
+	if rounds > 1_000_000 {
+		m.message = "Verification limited to 1,000,000 rounds"
+		return nil
+	}
+	m.pending = f
+	m.reveal = false
+	return m.startBox(passwordVerify, "", true)
+}
+
 func (m *editor) passwordKey(key tea.KeyMsg) tea.Cmd {
 	switch key.String() {
 	case "esc":
@@ -125,6 +148,20 @@ func (m *editor) passwordKey(key tea.KeyMsg) tea.Cmd {
 		text := m.box.Value()
 		if text == "" || len(text) > 256 || strings.IndexByte(text, 0) >= 0 {
 			m.message = "Enter a password of 1–256 bytes"
+			return nil
+		}
+		if m.mode == passwordVerify {
+			hash, _ := m.values[m.pending.key()].(string)
+			err := sha512.Check(hash, text)
+			m.closeInput()
+			switch {
+			case err == nil:
+				m.message = "Password matches"
+			case errors.Is(err, crypt.ErrPasswordMismatch):
+				m.message = "Password does not match"
+			default:
+				m.message = "Unable to verify password hash"
+			}
 			return nil
 		}
 		if m.mode == passwordNew {

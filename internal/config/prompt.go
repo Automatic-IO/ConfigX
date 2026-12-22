@@ -22,6 +22,7 @@ const (
 	browse panel = iota
 	passwordNew
 	passwordConfirm
+	passwordVerify
 	helpPanel
 	finder
 	multiline
@@ -456,8 +457,11 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 	k := key.String()
-	if m.mode == passwordNew || m.mode == passwordConfirm {
+	if m.mode >= passwordNew && m.mode <= passwordVerify {
 		return m.passwordKey(key)
+	}
+	if k == "ctrl+p" && m.mode == browse && m.template == nil && !m.previewFocus && !m.previewFull && m.loginPassword(m.current()) {
+		return m.verifyLoginPassword(m.current())
 	}
 	if k == "f6" && (m.template == nil || !m.template.create) && !m.previewFocus && !m.previewFull && (m.mode == input || m.mode == browse) && m.loginPassword(m.current()) {
 		m.pending = m.current()

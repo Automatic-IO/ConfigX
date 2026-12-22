@@ -478,7 +478,9 @@ func (m *editor) form(w int) string {
 				}
 			}
 		default:
-			if m.section.network && m.section.extra != nil {
+			if m.template == nil && m.loginPassword(m.current()) {
+				line(accent.Render(" F6 New password   Ctrl+P Verify"))
+			} else if m.section.network && m.section.extra != nil {
 				label := "interface"
 				if m.section.key() == "access-points" {
 					label = "access point"

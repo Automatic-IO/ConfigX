@@ -128,6 +128,7 @@ for full-screen YAML at any width.
 | F4 | Reveal or hide the current masked text field while editing |
 | F5 | List schema and profile issues, then press Enter to locate one |
 | F6 | Set and confirm a new login password at `identity.password` or a cloud user hash field |
+| Ctrl+P | Verify a login password against the selected SHA-512 crypt hash without changing it |
 | F7 | Edit multiline text. Enter adds a line, Ctrl+S applies, Esc discards |
 | F8 | Open the setup checklist and filter by task or section |
 | F9 | Read source choices from an Ubuntu ISO |
@@ -582,6 +583,10 @@ share the same draft and undo history.
    confirm a password. ConfigX generates a salted SHA-512 crypt hash
    internally. To supply an existing hash, press Enter and paste it.
    ConfigX checks the shape of a pasted hash.
+   To verify it, highlight **password** in the configuration editor, press
+   **Ctrl+P**, enter the password and press Enter. Esc cancels the check.
+   Verification runs locally and leaves the field unchanged. It supports
+   SHA-512 crypt (`$6$`) hashes up to 1,000,000 rounds.
 3. Open **groups** and choose **Group list**. Press **a**, type a group
    name and press Enter. Repeat for more groups. The other option,
    **Append or override**, opens separate lists. Esc goes back one level.

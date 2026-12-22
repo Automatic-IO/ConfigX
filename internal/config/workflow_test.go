@@ -270,3 +270,34 @@ func TestDesktopSourceReview(t *testing.T) {
 		t.Fatal(m.reviewRows())
 	}
 }
+
+func TestVerifyLoginPassword(t *testing.T) {
+	hash, err := sha512.NewHash("test-only", sha512.MinRounds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ubuntuEditor(t, object{"version": 1, "identity": object{"password": hash}})
+	openRow(t, m, "identity")
+	selectRow(t, m, "password")
+	for _, tc := range []struct{ password, key, want string }{
+		{"wrong-entry", "enter", "Password does not match"},
+		{"test-only", "esc", ""},
+		{"test-only", "enter", "Password matches"},
+	} {
+		press(m, "ctrl+p", tc.password)
+		if m.mode != passwordVerify || strings.Contains(m.View(), tc.password) || strings.Contains(m.View(), hash) {
+			t.Fatal("verification exposed a secret or failed to start")
+		}
+		press(m, tc.key)
+		if m.mode != browse || m.message != tc.want || m.values["password"] != hash || m.box.Value() != "" || m.pending != nil {
+			t.Fatal("verification changed state", m.mode, m.message)
+		}
+	}
+	for _, invalid := range []string{"", "!", "$6$invalid", strings.Replace(hash, "rounds=1000$", "rounds=999999999$", 1)} {
+		m.values["password"] = invalid
+		press(m, "ctrl+p")
+		if m.mode != browse || m.message == "" {
+			t.Fatal("invalid or excessive hash accepted")
+		}
+	}
+}

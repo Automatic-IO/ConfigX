@@ -232,10 +232,12 @@ func (m *editor) View() string {
 	if m.mode >= helpPanel && m.mode <= keyPath {
 		return m.toolView(width)
 	}
-	if m.mode == passwordNew || m.mode == passwordConfirm {
+	if m.mode >= passwordNew && m.mode <= passwordVerify {
 		title := "New login password"
 		if m.mode == passwordConfirm {
 			title = "Confirm login password"
+		} else if m.mode == passwordVerify {
+			title = "Verify login password"
 		}
 		return accent.Render(" "+title) + "\n\n " + m.box.View() + "\n\n " + m.message + "\n Enter Continue   Esc Cancel"
 	}
