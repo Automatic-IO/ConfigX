@@ -57,8 +57,8 @@ with tempfile.TemporaryDirectory() as work:
             data = {"autoinstall": {"version": 1, "user-data": data}}
         source.write_text("#cloud-config\n" + yaml.safe_dump(data))
         builtin = "builtin://ubuntu-autoinstall" if nested else "builtin://cloud-init"
-        subprocess.run(["./configx", "generate", "--schema", builtin, "--non-interactive",
-                        "--values", source, "--output", output], check=True)
+        subprocess.run(["./configx", "create", "config", "--force", "--schema", builtin, "--non-interactive",
+                        "--from", source, "--output", output], check=True)
         assert yaml.safe_load(output.read_text()) == data
-        subprocess.run(["./configx", "validate", "--ready", output], check=True)
+        subprocess.run(["./configx", "validate", "config", "--ready", output], check=True)
     print(f"Round-tripped {len(cases)} cloud-config keys and {len(cases)-1} nested keys")

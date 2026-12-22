@@ -100,14 +100,14 @@ def verify(expected):
     validator.validate(doc)
     assert json.dumps(doc, sort_keys=True) == json.dumps(expected, sort_keys=True)
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
-    run("validate", str(output))
+    run("validate", "config", str(output))
 
 
 def batch(doc):
     values.write_text(json.dumps(doc))
     valid = validator.is_valid(doc)
     output.write_text("unchanged")
-    run(*generate, "--non-interactive", "--values", str(values), valid=valid)
+    run(*generate, "--non-interactive", "--from", str(values), valid=valid)
     if valid:
         verify(doc)
     else:
@@ -135,7 +135,7 @@ def bindings(spec, data, prefix=""):
 with tempfile.TemporaryDirectory() as work:
     output = Path(work) / "out.yaml"
     values = Path(work) / "input.json"
-    generate = ["generate", "--output", str(output)]
+    generate = ["create", "config", "--force", "--output", str(output)]
     for key, value in CASES.items():
         doc = {"version": 1, "identity": IDENTITY, key: value}
         validator.validate(doc)
@@ -178,8 +178,8 @@ with tempfile.TemporaryDirectory() as work:
     ]:
         validator.validate(rejected)
         values.write_text(json.dumps(rejected))
-        run("validate", str(values))
-        run(*generate, "--non-interactive", "--values", str(values), valid=False)
+        run("validate", "config", str(values))
+        run(*generate, "--non-interactive", "--from", str(values), valid=False)
         assert output.read_text() == "unchanged"
     run(*generate, "--non-interactive", "--set", "version=1", valid=False)
     assert output.read_text() == "unchanged"
@@ -202,7 +202,7 @@ with tempfile.TemporaryDirectory() as work:
 
     def publish(i):
         run(*generate, "--non-interactive", "--set", "version=1", "--set", f"locale=test-{i}",
-            "--set", f"timezone=zone-{i}", "--values", str(values))
+            "--set", f"timezone=zone-{i}", "--from", str(values))
 
     values.write_text(json.dumps({"identity": IDENTITY}))
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -213,7 +213,7 @@ with tempfile.TemporaryDirectory() as work:
     print("Large integer and 64 competing writes passed")
 
     def terminal(*args, edit=False):
-        operation = ["edit", str(output)] if edit else generate
+        operation = ["edit", "config", str(output)] if edit else generate
         child = pexpect.spawn(CLI, [*operation, "--schema", schema_source, *args],
                               encoding="utf8", timeout=5, dimensions=(26, 100))
         child.logfile_read = io.StringIO()
@@ -260,11 +260,11 @@ with tempfile.TemporaryDirectory() as work:
 
     original = output.read_bytes()
     for keys in [("r", cancel), (*identity_keys, enter, "other", enter, esc, "q")]:
-        child = terminal("--values", str(output))
+        child = terminal("--from", str(output))
         send(*keys)
         finish(1)
         assert output.read_bytes() == original
-    child = terminal("--values", str(output), "--dry-run")
+    child = terminal("--from", str(output), "--dry-run")
     child.setwinsize(14, 42)
     send("/", "no-such-field", enter, esc)
     child.setwinsize(42, 140)
@@ -282,7 +282,7 @@ with tempfile.TemporaryDirectory() as work:
     ]:
         source = {"version": 1, "identity": dict(IDENTITY, groups=groups)}
         values.write_text(json.dumps(source))
-        child = terminal("--values", str(values))
+        child = terminal("--from", str(values))
         send(*identity_keys, "j", "j", "j", "j")
         child.expect_exact(visible)
         send("e", "\x15", '["edited"]', esc, "r")
@@ -295,7 +295,7 @@ with tempfile.TemporaryDirectory() as work:
 
     # Build both group formats through the selector and list editor, without JSON.
     values.write_text(json.dumps({"identity": IDENTITY}))
-    child = terminal("--values", str(values))
+    child = terminal("--from", str(values))
     send(*identity_keys, "j", "j", "j", "j", enter)
     child.expect_exact("Group list")
     child.expect_exact("Append or override")
@@ -305,7 +305,7 @@ with tempfile.TemporaryDirectory() as work:
     send(esc, "r", "s")
     finish(0)
     verify({"version": 1, "identity": dict(IDENTITY, groups=["adm", "docker"])})
-    child = terminal("--values", str(output))
+    child = terminal("--from", str(output))
     send(*identity_keys, "j", "j", "j", "j", enter, "append", enter, enter,
          "a", "wheel", enter, esc, "j", enter, "a", "ops", enter, "r", "s")
     finish(0)
@@ -313,14 +313,14 @@ with tempfile.TemporaryDirectory() as work:
     print("Structured group entry, switching, reorder, duplicate, delete, undo, redo and F2 passed")
     # Repair an invalid version loaded from disk, including on an in-place edit.
     output.write_text(json.dumps({"version": 6, "identity": IDENTITY}))
-    child = terminal("--values", str(output))
+    child = terminal("--from", str(output))
     send("/", "version", enter, enter, "r", "s")
     assert "Restored version 1" in finish(0)
     verify({"version": 1, "identity": IDENTITY})
 
     # Deleting the only login configuration must disable saving again.
     original = output.read_bytes()
-    child = terminal("--values", str(output))
+    child = terminal("--from", str(output))
     send("/", "identity", enter, "d", "r", "s", cancel)
     assert "Incomplete" in finish(1)
     assert output.read_bytes() == original
@@ -329,8 +329,8 @@ with tempfile.TemporaryDirectory() as work:
     # Standalone validation keeps the raw schema contract. Readiness adds
     # profile rules without generating or changing any values.
     output.write_text("version: 1\n")
-    run("validate", str(output))
-    run("validate", "--ready", str(output), valid=False)
+    run("validate", "config", str(output))
+    run("validate", "config", "--ready", str(output), valid=False)
     assert output.read_text() == "version: 1\n"
     f3, f5 = "\x1bOR", "\x1b[15~"
     broken = {"version": 1, "identity": IDENTITY, "packages": ["vim", 42]}
@@ -345,7 +345,7 @@ with tempfile.TemporaryDirectory() as work:
     send(esc, "r", "s")
     finish(0)
     verify(dict(broken, packages=["vim", "git"]))
-    run("validate", "--ready", str(output))
+    run("validate", "config", "--ready", str(output))
 
     original = b"# keep comments on no-op\n" + output.read_bytes()
     output.write_bytes(original)
@@ -367,7 +367,7 @@ with tempfile.TemporaryDirectory() as work:
 
     # Keep cloud-init siblings intact and out of the editor and diff.
     values.write_text(json.dumps({"identity": IDENTITY}))
-    run(*generate, "--non-interactive", "--cloud-config", "--values", str(values))
+    run(*generate, "--non-interactive", "--format", "cloud-config", "--from", str(values))
     seed = output.read_text()
     assert seed.startswith("#cloud-config\n")
     assert yaml.safe_load(seed) == {"autoinstall": {"version": 1, "identity": IDENTITY}}
@@ -380,5 +380,5 @@ with tempfile.TemporaryDirectory() as work:
         "autoinstall": {"version": 1, "identity": IDENTITY, "locale": "it_IT.UTF-8"},
         "custom": "private-sibling-value",
     }
-    run("validate", "--ready", str(output))
+    run("validate", "config", "--ready", str(output))
     print("Cloud-config generation and wrapped in-place edit passed")

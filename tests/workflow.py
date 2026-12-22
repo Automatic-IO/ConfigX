@@ -20,7 +20,7 @@ autoinstall:
 """
     source.write_text(original)
     destination = Path(work) / "completed.yaml"
-    terminal = pexpect.spawn(cli, ["edit", str(source)], cwd=work, encoding="utf8",
+    terminal = pexpect.spawn(cli, ["edit", "config", str(source)], cwd=work, encoding="utf8",
                              dimensions=(28, 120), timeout=12)
     log = io.StringIO()
     terminal.logfile_read = log
@@ -55,5 +55,5 @@ autoinstall:
     data = yaml.safe_load(result)["autoinstall"]
     assert data["identity"]["password"].startswith("$6$")
     assert data["debconf-selections"] == "line1\nline2"
-    subprocess.run([cli, "validate", "--ready", destination], check=True)
+    subprocess.run([cli, "validate", "config", "--ready", destination], check=True)
     print("Setup checklist, hash creation, global search, multiline edit and Save As passed")

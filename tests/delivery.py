@@ -34,9 +34,9 @@ with tempfile.TemporaryDirectory() as work:
     for name in ("nocloud", "ventoy"):
         output = root / name
         image = "/iso/ubuntu.iso"
-        args = ["./configx", "export", input_file, "--output", output]
+        args = ["./configx", "export", name, input_file, "--output", output]
         if name == "ventoy":
-            args += ["--ventoy-image", image]
+            args += ["--image", image]
         run(*args)
         if name == "ventoy":
             plugin = json.loads((output / "ventoy.json").read_text())
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as work:
         assert seed.read_text().startswith("#cloud-config\n")
         assert yaml.safe_load(seed.read_text()) == expected
         assert seed.stat().st_mode & 0o077 == 0
-        run("./configx", "validate", "--ready", seed)
+        run("./configx", "validate", "config", "--ready", seed)
         if shutil.which("cloud-init"):
             run("cloud-init", "schema", "--config-file", seed)
     if shutil.which("genisoimage"):
@@ -62,18 +62,18 @@ with tempfile.TemporaryDirectory() as work:
         demo = iso_dir / "ubuntu.iso"
         run("genisoimage", "-quiet", "-R", "-V", "Ubuntu 26.04 LTS amd64", "-o",
             demo, catalog.parent)
-        run("./configx", "check-ventoy", root)
-        run("./configx", "validate", "--release", "26.04", "--iso", demo, input_file)
-        result = subprocess.run(["./configx", "validate", "--release", "24.04",
+        run("./configx", "validate", "ventoy", root)
+        run("./configx", "validate", "config", "--release", "26.04", "--iso", demo, input_file)
+        result = subprocess.run(["./configx", "validate", "config", "--release", "24.04",
                                  "--iso", demo, input_file], capture_output=True)
         assert result.returncode and b"does not match" in result.stderr
         template = root / "ventoy/autoinstall.yaml"
         template.write_text(template.read_text().replace("version: 1", "version: 1\n  source: {id: missing}"))
-        result = subprocess.run(["./configx", "check-ventoy", root], capture_output=True)
+        result = subprocess.run(["./configx", "validate", "ventoy", root], capture_output=True)
         assert result.returncode and b"source unavailable" in result.stderr
         template.unlink()
         template.symlink_to(input_file.resolve())
-        result = subprocess.run(["./configx", "check-ventoy", root], capture_output=True)
+        result = subprocess.run(["./configx", "validate", "ventoy", root], capture_output=True)
         assert result.returncode
         print("Ventoy mapping, release, unavailable source and symlink checks passed")
 

@@ -39,7 +39,9 @@ tasks:
       - go test -race -count=1 ./...
       - go vet ./...
       - python3 tests/launcher.py
+      - python3 tests/actions.py
       - python3 tests/workflow.py
+      - python3 tests/template.py
       - python3 tests/network.py
       - python3 tests/delivery.py
       - python3 tests/cloud.py

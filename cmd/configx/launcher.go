@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -9,247 +10,357 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
 
-func launch(cmd *cobra.Command, _ []string) error {
-	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
+func terminal() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
+}
+func ask(c *cobra.Command) error {
+	if !terminal() && !c.HasSubCommands() {
+		return fmt.Errorf("missing argument · usage: %s", c.UseLine())
+	}
+	return launch(c, nil)
+}
+
+func launch(cmd *cobra.Command, args []string) error {
+	if len(args) != 0 {
+		return fmt.Errorf("unknown context · see %s --help", cmd.CommandPath())
+	}
+	if !terminal() {
 		return cmd.Help()
 	}
-	m := &launcher{box: textinput.New()}
+	m := newLauncher(cmd)
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr)).Run(); err != nil {
 		return err
 	}
 	if !m.ready {
 		return nil
 	}
-	// Reuse the subcommands' validation, defaults and success messages.
 	next := command()
+	next.SetOut(cmd.OutOrStdout())
+	next.SetErr(cmd.ErrOrStderr())
 	next.SetArgs(m.arguments())
 	return next.Execute()
 }
 
-type step int
-
-const (
-	actionStep step = iota
-	sourceStep
-	schemaStep
-	fileStep
-)
-
-const (
-	inspectAction = 3
-	ventoyAction  = 4
-	isoAction     = 5
-)
-
-var actions = []string{"Create a configuration", "Edit an existing configuration", "Validate a configuration", "Inspect Ubuntu ISO", "Check mounted Ventoy drive", "Create from Ubuntu ISO"}
-
-type sourceChoice struct {
-	label, schema string
-	wrap, media   bool
+type choice struct{ label, value string }
+type screen struct {
+	title   string
+	choices []choice
+	cursor  int
+	box     textinput.Model
+	field   string
 }
-
-var sources = []sourceChoice{
-	{"Ubuntu Autoinstall (cloud-config)", config.UbuntuSource, true, false},
-	{"Ubuntu Autoinstall (standalone)", config.UbuntuSource, false, false},
-	{"Cloud-init", config.CloudSource, false, false},
-	{"Custom schema from file or URL", "", false, false},
-	{"Ubuntu Autoinstall (installation media wrapper)", config.UbuntuSource, false, true},
-}
-
 type launcher struct {
-	step                    step
-	action, source          int
-	schema, iso, completion string
-	box                     textinput.Model
-	ready                   bool
+	screen
+	history []screen
+	cmd     *cobra.Command
+	ready   bool
+	message string
+	flags   []string
 }
 
+func newLauncher(cmd *cobra.Command) *launcher {
+	m := &launcher{cmd: cmd}
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if sf, ok := f.Value.(pflag.SliceValue); ok {
+			for _, v := range sf.GetSlice() {
+				m.flags = append(m.flags, "--"+f.Name+"="+v)
+			}
+		} else {
+			m.flags = append(m.flags, "--"+f.Name+"="+f.Value.String())
+		}
+	})
+	m.show(cmd)
+	return m
+}
+func (m *launcher) show(c *cobra.Command) {
+	m.cmd = c
+	if c.HasSubCommands() {
+		title := "Choose a context"
+		if c == c.Root() {
+			title = "Choose an action"
+		}
+		m.screen = screen{title: title, field: "command"}
+		for _, sub := range c.Commands() {
+			if sub.Hidden || sub.GroupID == "tools" || sub.Name() == "help" || sub.Name() == "completion" {
+				continue
+			}
+			m.choices = append(m.choices, choice{fmt.Sprintf("%-12s %s", sub.Name(), sub.Short), sub.Name()})
+		}
+		return
+	}
+	switch c.CommandPath() {
+	case "configx create config":
+		m.screen = screen{title: "How would you like to start?", field: "source", choices: []choice{
+			{"From a built-in profile", "profile"}, {"From a template", "template"}, {"From a JSON schema", "schema"}, {"From an existing configuration", "from"}, {"From an Ubuntu ISO", "iso"},
+		}}
+	case "configx create template":
+		m.input("Configuration to turn into a template", "from", "")
+	case "configx inspect profile":
+		m.profiles()
+	case "configx inspect schema":
+		m.input("Profile name, schema path or URL", "argument", "")
+	case "configx inspect iso":
+		m.input("Ubuntu ISO file", "argument", "")
+	case "configx validate ventoy", "configx inspect ventoy":
+		m.input("Mounted Ventoy directory", "argument", "")
+	case "configx list templates":
+		m.input("Directory to search", "argument", ".")
+	default:
+		if c.Parent().Name() == "list" {
+			m.ready = true
+			return
+		}
+		title := "Configuration file"
+		if c.Name() == "template" {
+			title = "Template file"
+		}
+		m.input(title, "argument", "")
+	}
+}
+
+func (m *launcher) profiles() {
+	m.screen = screen{title: "Choose a built-in profile", field: "profile", choices: []choice{{"Ubuntu Autoinstall", "ubuntu-autoinstall"}, {"Cloud-init", "cloud-init"}}}
+}
+func (m *launcher) input(title, field, value string) {
+	b := textinput.New()
+	b.Width = 68
+	b.SetValue(value)
+	b.CursorEnd()
+	b.Focus()
+	m.screen = screen{title: title, field: field, box: b}
+}
+func (s screen) value() string {
+	if len(s.choices) > 0 {
+		return s.choices[s.cursor].value
+	}
+	return s.box.Value()
+}
 func (m *launcher) arguments() []string {
-	path := m.box.Value()
-	switch m.action {
-	case inspectAction:
-		return []string{"inspect-iso", "--", path}
-	case ventoyAction:
-		return []string{"check-ventoy", "--", path}
-	case isoAction:
-		return []string{"generate", "--schema", config.UbuntuSource, "--cloud-config", "--iso", m.iso, "--output", path}
-	}
-	args := []string{[]string{"generate", "edit", "validate"}[m.action], "--schema", m.schema}
-	switch m.action {
-	case 0:
-		if sources[m.source].media {
-			args = append(args, "--media")
+	args := strings.Fields(m.cmd.CommandPath())[1:]
+	args = append(args, m.flags...)
+	var path string
+	for _, s := range m.history {
+		switch s.field {
+		case "command", "source":
+			continue
+		case "argument":
+			path = s.value()
+		case "profile":
+			if m.cmd.CommandPath() == "configx inspect profile" {
+				path = s.value()
+			} else {
+				args = append(args, "--profile", s.value())
+			}
+		default:
+			args = append(args, "--"+s.field, s.value())
 		}
-		if sources[m.source].wrap {
-			args = append(args, "--cloud-config")
-		}
-		return append(args, "--output", path)
-	case 2:
-		args = append(args, "--ready")
 	}
-	return append(args, "--", path)
+	if path != "" {
+		args = append(args, "--", path)
+	}
+	return args
 }
-
+func (m *launcher) has(flag string) bool {
+	return m.cmd.Flags().Lookup(flag) != nil && m.cmd.Flags().Changed(flag)
+}
+func (m *launcher) output(name string) {
+	if m.has("output") {
+		m.ready = true
+		return
+	}
+	m.input("Output file", "output", name)
+}
+func (m *launcher) advance() {
+	s := m.screen
+	v := s.value()
+	if strings.TrimSpace(v) == "" {
+		m.message = "Enter a value or press Esc to go back"
+		return
+	}
+	m.history = append(m.history, s)
+	switch s.field {
+	case "command":
+		for _, c := range m.cmd.Commands() {
+			if c.Name() == v {
+				m.show(c)
+				return
+			}
+		}
+	case "source":
+		switch v {
+		case "profile":
+			m.profiles()
+		case "template":
+			m.input("Template file", "template", "")
+		case "schema":
+			m.input("Schema path or HTTP(S) URL", "schema", "")
+		case "from":
+			m.input("Existing configuration", "from", "")
+		case "iso":
+			m.input("Ubuntu ISO file", "iso", "")
+		}
+	case "fallback":
+		if v == "custom" {
+			m.input("Schema path or HTTP(S) URL", "resolved", "")
+		} else {
+			m.ready = true
+		}
+	case "resolved":
+		m.ready = true
+	case "profile":
+		if m.cmd.Name() == "profile" {
+			m.ready = true
+			return
+		}
+		if v == "cloud-init" {
+			m.output("user-data")
+		} else if m.has("format") {
+			m.output("autoinstall.yaml")
+		} else {
+			m.screen = screen{title: "Ubuntu output format", field: "format", choices: []choice{{"Cloud-config · Ventoy or NoCloud", "cloud-config"}, {"Standalone installer YAML", "standalone"}, {"Installation media wrapper", "media"}}}
+		}
+	case "format", "iso":
+		m.output("autoinstall.yaml")
+	case "schema":
+		if m.cmd.CommandPath() == "configx create config" {
+			m.output("config.yaml")
+		} else {
+			m.ready = true
+		}
+	case "from":
+		if m.cmd.Name() == "config" {
+			m.output("config.yaml")
+		} else {
+			m.ready = true
+		}
+	case "argument":
+		if m.cmd.Parent().Name() == "export" {
+			if m.cmd.Name() == "ventoy" && !m.has("image") {
+				m.input("Volume-relative ISO path", "image", "/iso/ubuntu.iso")
+				return
+			}
+			m.exportOutput()
+			return
+		}
+		m.ready = true
+	case "image":
+		m.exportOutput()
+	default:
+		m.ready = true
+	}
+}
+func (m *launcher) exportOutput() {
+	if m.has("output") {
+		m.ready = true
+		return
+	}
+	label := "Destination file"
+	if m.cmd.Name() == "ventoy" || m.cmd.Name() == "nocloud" {
+		label = "New staging directory"
+	}
+	m.input(label, "output", "")
+}
 func (m *launcher) Init() tea.Cmd { return nil }
-
-func (m *launcher) menu() ([]string, *int) {
-	if m.step == actionStep {
-		return actions, &m.action
-	}
-	var items []string
-	for _, source := range sources {
-		items = append(items, source.label)
-	}
-	return items, &m.source
-}
-
-func (m *launcher) input(s step, value string) tea.Cmd {
-	m.step = s
-	m.box.SetValue(value)
-	m.box.CursorEnd()
-	return m.box.Focus()
-}
-
 func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch key := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.box.Width = max(5, key.Width-6)
 	case tea.KeyMsg:
-		m.completion = ""
+		m.message = ""
 		switch key.String() {
-		case "tab":
-			if m.step >= schemaStep {
-				path, msg := config.CompletePath(m.box.Value())
-				m.completion = msg
-				m.box.SetValue(path)
-				m.box.CursorEnd()
-				return m, nil
-			}
 		case "ctrl+c":
 			return m, tea.Quit
 		case "esc":
-			switch m.step {
-			case actionStep:
+			if len(m.history) == 0 {
 				return m, tea.Quit
-			case sourceStep:
-				m.step = actionStep
-			case schemaStep:
-				if m.action == isoAction {
-					m.step = actionStep
-					return m, nil
-				}
-				m.schema = m.box.Value()
-				m.step = sourceStep
-			case fileStep:
-				if m.action == isoAction {
-					return m, m.input(schemaStep, m.iso)
-				}
-				if m.action >= inspectAction {
-					m.step = actionStep
-					return m, nil
-				}
-				if sources[m.source].schema == "" {
-					return m, m.input(schemaStep, m.schema)
-				}
-				m.step = sourceStep
+			}
+			m.screen = m.history[len(m.history)-1]
+			m.history = m.history[:len(m.history)-1]
+			if m.field == "command" {
+				m.cmd = m.cmd.Parent()
 			}
 			return m, nil
 		case "enter":
-			switch m.step {
-			case actionStep:
-				if m.action == isoAction {
-					return m, m.input(schemaStep, m.iso)
-				}
-				if m.action >= inspectAction {
-					return m, m.input(fileStep, "")
-				}
-				m.step = sourceStep
-			case sourceStep:
-				if sources[m.source].schema == "" {
-					if m.schema == config.UbuntuSource || m.schema == config.CloudSource {
-						m.schema = ""
-					}
-					return m, m.input(schemaStep, m.schema)
-				}
-				m.schema = sources[m.source].schema
-				return m, m.input(fileStep, defaultFilename(m.schema))
-			case schemaStep:
-				if strings.TrimSpace(m.box.Value()) != "" {
-					if m.action == isoAction {
-						m.iso = m.box.Value()
-						return m, m.input(fileStep, defaultFilename(config.UbuntuSource))
-					}
-					m.schema = m.box.Value()
-					return m, m.input(fileStep, defaultFilename(m.schema))
-				}
-			case fileStep:
-				if strings.TrimSpace(m.box.Value()) != "" {
-					m.ready = true
-					return m, tea.Quit
-				}
+			m.advance()
+			if m.ready {
+				return m, tea.Quit
 			}
 			return m, nil
 		}
-		if m.step <= sourceStep {
-			items, idx := m.menu()
+		if n := len(m.choices); n > 0 {
 			switch key.String() {
 			case "up", "k":
-				*idx = (*idx + len(items) - 1) % len(items)
+				m.cursor = (m.cursor + n - 1) % n
 			case "down", "j":
-				*idx = (*idx + 1) % len(items)
+				m.cursor = (m.cursor + 1) % n
 			case "q":
 				return m, tea.Quit
 			}
 			return m, nil
 		}
+		if key.String() == "tab" {
+			path, msg := config.CompletePath(m.box.Value())
+			m.message = msg
+			m.box.SetValue(path)
+			m.box.CursorEnd()
+			return m, nil
+		}
 	}
-	if m.step >= schemaStep {
+	if len(m.choices) == 0 {
 		var cmd tea.Cmd
 		m.box, cmd = m.box.Update(msg)
 		return m, cmd
 	}
 	return m, nil
 }
-
 func (m *launcher) View() string {
 	var b strings.Builder
-	b.WriteString("\n  ConfigX\n\n")
-	if m.step != actionStep {
-		fmt.Fprintf(&b, "  %s\n\n", actions[m.action])
-	}
-	if m.step <= sourceStep {
-		items, idx := m.menu()
-		for i, item := range items {
+	fmt.Fprintf(&b, "\n  ConfigX%s\n\n  %s\n\n", strings.ReplaceAll(strings.TrimPrefix(m.cmd.CommandPath(), "configx"), " ", " / "), m.title)
+	if len(m.choices) > 0 {
+		for i, item := range m.choices {
 			prefix := "    "
-			if i == *idx {
+			if i == m.cursor {
 				prefix = "  › "
 			}
-			fmt.Fprintln(&b, prefix+item)
-		}
-		if m.step == sourceStep && m.action != 0 {
-			b.WriteString("\n  Ubuntu detects the file format and preserves it.\n")
+			fmt.Fprintln(&b, prefix+item.label)
 		}
 		b.WriteString("\n  ↑ ↓ Move   Enter Select")
 	} else {
-		label := "Schema path or HTTP(S) URL"
-		if m.action == isoAction && m.step == schemaStep || m.action == inspectAction {
-			label = "Ubuntu ISO file"
-		} else if m.action == ventoyAction {
-			label = "Mounted Ventoy directory"
-		} else if m.action == isoAction {
-			label = "Output file (saving replaces an existing file)"
-		} else if m.step == fileStep {
-			fmt.Fprintf(&b, "  %s\n", sources[m.source].label)
-			label = []string{"Output file (saving replaces an existing file)", "File to edit", "File to validate with profile checks"}[m.action]
-		}
-		fmt.Fprintf(&b, "  %s\n  %s\n\n  Enter Continue   Tab Complete path", label, m.box.View())
-		if m.completion != "" {
-			fmt.Fprint(&b, "\n  "+m.completion)
-		}
+		fmt.Fprintf(&b, "  %s\n\n  Enter Continue   Tab Complete path", m.box.View())
+	}
+	if m.message != "" {
+		b.WriteString("\n  " + safe(m.message))
 	}
 	b.WriteString("   Esc Back   Ctrl+C Quit\n")
 	return b.String()
+}
+
+// If a file has no usable hint, let interactive users recover without
+// losing their original command, flags or selected path.
+func withSchemaFallback(cmd *cobra.Command) {
+	run := cmd.RunE
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		err := run(c, args)
+		batch, _ := c.Flags().GetBool("non-interactive")
+		if !errors.Is(err, config.ErrSchemaRequired) || batch || !terminal() {
+			return err
+		}
+		m := &launcher{cmd: c, screen: screen{title: "Schema not detected · select a source", field: "fallback", choices: []choice{
+			{"Ubuntu Autoinstall", config.UbuntuSource}, {"Cloud-init", config.CloudSource}, {"Custom schema from file or URL", "custom"},
+		}}}
+		if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr)).Run(); err != nil {
+			return err
+		}
+		if !m.ready {
+			return errors.New("cancelled, no file written")
+		}
+		if err := c.Flags().Set("schema", m.value()); err != nil {
+			return err
+		}
+		return run(c, args)
+	}
 }

@@ -12,7 +12,7 @@ parser.add_argument("--require-all", action="store_true", help="Fail if any targ
 args = parser.parse_args()
 targets = {(release, edition): [] for release in ("24.04", "26.04") for edition in ("desktop", "server")}
 for image in args.images:
-    media = json.loads(subprocess.check_output(["./configx", "inspect-iso", image]))
+    media = json.loads(subprocess.check_output(["./configx", "inspect", "iso", "--json", image]))
     label = media["Label"]
     for (release, edition), images in targets.items():
         if release not in label or "amd64" not in label.lower():

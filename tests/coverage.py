@@ -10,7 +10,8 @@ import urllib.request
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--upstream", action="store_true")
 args = parser.parse_args()
-catalog = json.loads(subprocess.check_output(["./configx", "inventory"]))
+catalog = [json.loads(subprocess.check_output(["./configx", "inspect", "profile", name, "--json"]))
+           for name in ("ubuntu-autoinstall", "cloud-init")]
 lock = json.loads(Path("profiles/schemas.lock.json").read_text())
 failed = []
 for path, pin in lock.items():

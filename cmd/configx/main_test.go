@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -30,13 +29,13 @@ func TestCommands(t *testing.T) {
 			t.Fatal("secret printed")
 		}
 	}
-	run("generate", "--schema", schema, "--from-env", "--non-interactive", "--output", output, "--set", "server.port=9090", "--set", "server.tls=true")
-	run("validate", "--schema", schema, output)
+	run("create", "config", "--schema", schema, "--from-env", "--non-interactive", "--output", output, "--set", "server.port=9090", "--set", "server.tls=true")
+	run("validate", "config", "--schema", schema, output)
 	b, err := os.ReadFile(output)
 	if err != nil || !bytes.Contains(b, []byte("port: 9090")) || !bytes.Contains(b, []byte("tls: true")) {
 		t.Fatal("missing overrides")
 	}
-	run("generate", "--schema", schema, "--values", output, "--only-missing", "--dry-run")
+	run("create", "config", "--schema", schema, "--from", output, "--only-missing", "--dry-run")
 }
 
 func TestConfigxCompletion(t *testing.T) {
@@ -57,9 +56,9 @@ func TestConfigxCompletion(t *testing.T) {
 func TestUbuntuDefaultFilename(t *testing.T) {
 	for _, wrapped := range []bool{false, true} {
 		t.Chdir(t.TempDir())
-		args := []string{"generate", "--non-interactive", "--schema", "builtin://ubuntu-autoinstall", "--set", `user-data={"hostname":"demo"}`}
-		if wrapped {
-			args = append(args, "--cloud-config")
+		args := []string{"create", "config", "--non-interactive", "--schema", "builtin://ubuntu-autoinstall", "--set", `user-data={"hostname":"demo"}`}
+		if !wrapped {
+			args = append(args, "--format", "standalone")
 		}
 		cmd := command()
 		cmd.SetArgs(args)
@@ -77,29 +76,29 @@ func TestUbuntuDefaultFilename(t *testing.T) {
 	}
 }
 
-func TestMediaLauncher(t *testing.T) {
+func TestActionLauncher(t *testing.T) {
 	for _, tc := range []struct {
-		action   int
-		expected string
+		keys []string
+		want string
 	}{
-		{inspectAction, "inspect-iso -- demo.iso"},
-		{ventoyAction, "check-ventoy -- volume"},
-		{isoAction, "generate --schema builtin://ubuntu-autoinstall --cloud-config --iso demo.iso --output autoinstall.yaml"},
+		{[]string{"enter", "enter", "enter", "enter", "enter", "enter"}, "create config --profile ubuntu-autoinstall --format cloud-config --output autoinstall.yaml"},
+		{[]string{"enter", "enter", "j", "enter", "host.template.yaml", "enter"}, "create config --template host.template.yaml"},
+		{[]string{"j", "enter", "enter", "host.yaml", "enter"}, "edit config -- host.yaml"},
+		{[]string{"j", "enter", "esc", "k", "enter", "enter", "j", "j", "enter", "local.json", "enter", "enter"}, "create config --schema local.json --output config.yaml"},
 	} {
-		m := &launcher{action: tc.action, box: textinput.New()}
-		enter := tea.KeyMsg{Type: tea.KeyEnter}
-		m.Update(enter)
-		if tc.action == ventoyAction {
-			m.box.SetValue("volume")
-		} else {
-			m.box.SetValue("demo.iso")
+		m := newLauncher(command())
+		for _, key := range tc.keys {
+			msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+			switch key {
+			case "enter":
+				msg.Type = tea.KeyEnter
+			case "esc":
+				msg.Type = tea.KeyEsc
+			}
+			m.Update(msg)
 		}
-		m.Update(enter)
-		if tc.action == isoAction {
-			m.Update(enter)
-		}
-		if !m.ready || strings.Join(m.arguments(), " ") != tc.expected {
-			t.Fatal(m.arguments())
+		if !m.ready || strings.Join(m.arguments(), " ") != tc.want {
+			t.Fatalf("got %v, want %s", m.arguments(), tc.want)
 		}
 	}
 }

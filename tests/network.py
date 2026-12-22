@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as work:
     path.write_text("#cloud-config\nautoinstall:\n  version: 1\n  user-data: {hostname: demo}\n"
                     "  storage: {layout: {name: direct, match: {path: /dev/vda}}}\n"
                     "  shutdown: poweroff\n")
-    child = pexpect.spawn(cli, ["edit", str(path)], cwd=work, encoding="utf8",
+    child = pexpect.spawn(cli, ["edit", "config", str(path)], cwd=work, encoding="utf8",
                           dimensions=(30, 110), timeout=10)
     child.logfile_read = io.StringIO()
 
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as work:
         "wifis": {"wlp2s0": {"dhcp4": True, "access-points": {"Test.SSID": {"password": secret}}}},
     }
     assert path.stat().st_mode & 0o777 == 0o600
-    subprocess.run([cli, "validate", "--ready", str(path)], check=True)
+    subprocess.run([cli, "validate", "config", "--ready", str(path)], check=True)
     print("Ethernet, Wi-Fi, secret masking, installation review and save passed")
     # Call only the generator. The netplan CLI also requests a host udev reload.
     generator = Path("/usr/lib/systemd/system-generators/netplan")

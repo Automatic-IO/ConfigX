@@ -23,11 +23,48 @@ The install task builds first, then uses `sudo` if needed to install or
 replace `/usr/local/bin/configx` with mode `0755`. To test the layout without
 elevated privileges, use `task cli:install DESTDIR="$(mktemp -d)"`.
 
+## Commands
+
+Use `configx ACTION CONTEXT [arguments] [options]`. Run `configx` to choose
+an action, `configx create` to choose a context, or `configx create config`
+to choose a source. Each step also accepts `--help`. The launcher and
+command line share the same operations.
+
+| Action | Contexts | Example |
+| --- | --- | --- |
+| `create` | `config`, `template` | `configx create config -p ubuntu-autoinstall` |
+| `edit` | `config`, `template` | `configx edit config host.yaml -o copy.yaml` |
+| `validate` | `config`, `template`, `ventoy` | `configx validate config host.yaml --ready` |
+| `inspect` | `config`, `template`, `profile`, `schema`, `iso`, `ventoy` | `configx inspect profile ubuntu-autoinstall --filter storage.layout` |
+| `list` | `profiles`, `schemas`, `templates` | `configx list templates examples` |
+| `export` | `config`, `template`, `nocloud`, `ventoy` | `configx export nocloud host.yaml -o seed` |
+
+Use `-p` for a built-in profile, `-s` for an explicit schema, `-t` for a
+template and `-o` for a destination. Use `--from FILE` to start with an
+existing configuration. `-n` checks without saving where available.
+Use `--json` for structured output, `-q` to suppress success messages or
+`-v` for operation details. `configx version` shows the build version.
+For Bash completion in the current shell, run
+`source <(configx completion bash)`. Run `configx completion --help` for
+other shells.
+
+`list templates` searches one directory for `*.template.yaml` and
+`*.template.yml`. `inspect config` shows the format, profile and section
+names. `inspect template` also lists the inputs without printing their
+values. `export config` and `export template` copy checked bytes to a
+destination file. When copying a template with a relative schema reference,
+keep the referenced schema at the same relative location.
+
+### Saving files
+
+Batch creation requires `--force` to replace an existing configuration.
+Filling a template always requires a new destination.
+
 ## Try it
 
-Run `configx` in a terminal to create, edit or validate a configuration.
+Run `configx` and choose **create → config → From a built-in profile**.
 Use ↑ and ↓ to choose, Enter to continue, Esc to go back and Ctrl+C to quit.
-Choose **Create a configuration** and select an offline profile.
+For Ubuntu, choose the output format after the profile.
 
 | Profile | Suggested file | Contents |
 | --- | --- | --- |
@@ -40,18 +77,18 @@ For a Ventoy Ubuntu cloud-init template, choose the first option. This
 creates the template only. Match it to the ISO in Ventoy's configuration
 and check the target disk before using it. Saving replaces the selected
 destination. All Ubuntu choices detect the existing format on edit.
-Use **Custom schema from file or URL** for another schema.
+Use **From a JSON schema** for another schema.
 
-To start with installation media, choose **Create from Ubuntu ISO**.
+To start with installation media, choose **create → config → From an Ubuntu ISO**.
 Enter the ISO path and output path, then open **source → id**. Use **Tab**
-to complete paths. The launcher also offers **Inspect Ubuntu ISO** and
-**Check mounted Ventoy drive** without starting an edit.
+to complete paths. The launcher also offers **inspect → iso** and
+**validate → ventoy** without starting an edit.
 
 To try a custom schema directly from the checkout, run
 
 ```sh
-./configx generate --schema examples/config.schema.json
-./configx validate --schema examples/config.schema.json config.yaml
+./configx create config --schema examples/config.schema.json
+./configx validate config --schema examples/config.schema.json config.yaml
 ```
 
 Interactive generation opens a full-screen editor. Changes stay in
@@ -81,6 +118,7 @@ for full-screen YAML at any width.
 | F1 or ? | Show field help and editor shortcuts |
 | Ctrl+F | Find a nested field by path and jump to its nearest editable parent |
 | F2 | Toggle full-screen preview |
+| F10 | Save the current configuration as a reusable template |
 | c in the focused preview | Show masked YAML without line numbers. Drag to select and use your terminal’s Copy shortcut (usually Ctrl+Shift+C on Linux). Esc returns to the preview and restores mouse scrolling. |
 | F3 | Compare the applied values with the input file |
 | F4 | Reveal or hide the current masked text field while editing |
@@ -129,7 +167,7 @@ trying the example.
 
 CLI generation defaults to `autoinstall.yaml` for `builtin://ubuntu-autoinstall`,
 `user-data` for `builtin://cloud-init` and `config.yaml` for custom schemas.
-Saving replaces the destination. Use `--output PATH` to choose
+Interactive generation confirms the destination during review. Use `--output PATH` to choose
 another destination. **Output contains plaintext secrets.** The default
 output is ignored by Git in this repository. Protect any other paths you
 choose. On Unix the CLI writes a private temporary file (0600) in the
@@ -148,17 +186,16 @@ ConfigX prints the new `configx-draft-*.yaml` path beside the requested
 destination. The draft includes applied secrets and can be incomplete.
 Keep it private. Drafts are unavailable in dry runs and batch mode.
 
-Run `configx`, choose **Edit an existing configuration**, select the same
-schema and enter the draft path. **F5** lists the remaining issues.
+Run `configx`, choose **edit → config** and enter the draft path. **F5** lists the remaining issues.
 Saving a completed edit updates the draft in place. For built-in profiles,
 press **Ctrl+A** during review to save to a new path. ConfigX refuses an
-existing file for Save As. Batch users can supply `--values` and `--output`.
+existing file for Save As. Batch users can supply `--from` and `--output`.
 
 ## Repair an existing file
 
 ```sh
-configx validate --ready autoinstall.yaml
-configx edit autoinstall.yaml
+configx validate config --ready autoinstall.yaml
+configx edit config autoinstall.yaml
 ```
 
 The editor loads the file as supplied, without applying generation
@@ -174,7 +211,7 @@ to pan long lines. The comparison covers values and ignores formatting.
 For generation without an input file, all configured values appear as
 additions. Press Esc to return, then **r** to review and **s** to confirm.
 
-Use `edit --dry-run` to try changes without writing. An unchanged document
+Use `edit config --dry-run` to try changes without writing. An unchanged document
 keeps its original bytes except for a missing schema comment added on save.
 When editing in place, ConfigX carries comments across matching keys and
 list items identified by ID, name, path or unchanged scalar value. Changing
@@ -183,10 +220,123 @@ can change formatting and mapping order. The editor checks the
 original file contents again just before replacement and refuses changed
 or missing files and symlink destinations. This check does not lock the file.
 
-Plain `validate` checks the applicable schemas and required file header. Add `--ready` to also apply
+Plain `validate config` checks the applicable schemas and required file header. Add `--ready` to also apply
 the matching profile's checks to the file as supplied. Neither command
 adds defaults. CLI output lists up to 50 issues and the number omitted.
 The TUI lets you scroll through the full list.
+
+## Reusable templates
+
+Choose **create → config → From a template** in the launcher or run
+
+```sh
+configx create config -t examples/autoinstall.template.yaml -o autoinstall.yaml
+```
+
+The form lists one question per variable and starts at the first unanswered
+question. Fixed settings stay in the YAML preview. For a quick trial, use
+`--env-file examples/.env.example` to prefill the machine and account names.
+The [Ubuntu example](examples/autoinstall.template.yaml) still asks for the
+login password and target disk serial. **Installing can erase the selected
+disk.** Check the target during review. Give Ventoy the rendered YAML file.
+
+| Placeholder in a YAML value | Behavior |
+| --- | --- |
+| `${MACHINE_NAME}` | Ask for a value, reusing the answer at compatible occurrences |
+| `${LOCALE:-en_US.UTF-8}` | Offer a default when no binding exists |
+| `worker-${NUMBER}` | Insert text into a string |
+| `$${HOME}` | Write literal `${HOME}`, useful in shell commands |
+
+Use letters, digits and underscores for names, starting with a letter or
+underscore. Use placeholders in scalar values, including list items.
+A whole-value placeholder uses the schema field's type and available
+choices. Put quotes around placeholders inside YAML flow collections.
+ConfigX validates the rendered document before saving. It does one pass
+over the values and runs no shell commands. Ordinary edits leave dollar
+expressions alone.
+
+Readiness checks and deployment exports reject unresolved placeholders in
+configuration values. Ubuntu early, late and error commands and cloud-init
+`bootcmd` and `runcmd` may contain runtime shell variables. Review those
+commands yourself before deployment.
+
+Press **Enter** to answer or change a value. On the Ubuntu login password
+field, Enter creates a hash after confirmation and **→** accepts an existing
+hash. Files and environment inputs for that field must supply a hash.
+Use **F9** to load another environment file while keeping manual answers.
+**F5** checks the result, **F8** switches to the full editor after all
+questions are answered and **Ctrl+S** opens review. Press **s** to save.
+Filling a template always writes a new file. By default `host.template.yaml`
+produces `host.yaml`, and `host.yaml` as a template input produces
+`host.rendered.yaml`. Use `-o` to choose another destination.
+
+### Edit and validate a template
+
+`configx edit template host.template.yaml` opens existing expressions and
+fixed scalar values. Press **Enter** to change a value or its placeholder,
+**F5** to check and **Ctrl+S** to save. Use `-o new.template.yaml` for a copy.
+`configx validate template host.template.yaml` checks declarations, defaults
+and fixed fields without loading answers. Constraints that depend on answers
+are checked when the template is filled. The customization form identifies
+manual answers, CLI flags, secret files, environment files, system variables
+and defaults.
+
+Deployment checks and exports refuse remaining `${...}` expressions in
+settings. Runtime shell expressions in installer command sections and
+cloud-init `bootcmd` and `runcmd` are exempt. Verify script contents before
+deployment. Use `inspect ventoy` to see mappings without opening the images
+and `validate ventoy` for static checks against the actual files.
+
+### Create a template
+
+Choose **create → template**, press **F10** while browsing
+an existing configuration, or run `configx create template --from host.yaml`.
+**Space** toggles a field between fixed and variable. **Enter** lets you
+edit the suggested name. **Ctrl+S** prompts for the new template path.
+ConfigX selects recognized credentials automatically and requires a
+variable for each. Check fixed values, scripts, comments and identifiers
+for private information before sharing. Existing dollar expressions in
+fixed text are escaped for the next render.
+
+For batch authoring use field paths, including zero-based list indices.
+For rendering use variable names. For example, with an Ubuntu configuration
+containing these identity fields, run
+
+```sh
+configx create template --from host.yaml -o host.template.yaml --non-interactive \
+  --var identity.hostname=MACHINE_NAME --var identity.password=LOGIN_HASH
+configx create config -t host.template.yaml --non-interactive -o lab.yaml \
+  --set MACHINE_NAME=lab-host --secret-file LOGIN_HASH=/run/secrets/login-hash
+```
+
+A missing answer or invalid result stops batch generation. Use
+`--non-interactive --dry-run` to check a filled template without writing.
+
+### Local environment files
+
+ConfigX automatically reads **`.env` beside the template**. For creation without a template
+it reads **`.env` in the working directory** for schema `x-env` bindings.
+The launcher uses the same rules. Editing, validating and creating a
+template from an existing file skip automatic loading.
+
+Use `--env-file PATH` to replace the automatic file or `--no-env-file` to
+skip it. **File values take precedence over system variables.** Only
+`--from-env` enables system variables as a fallback. Interactive answers
+and explicit `--set` or `--secret-file` bindings take precedence over both.
+
+```dotenv
+MACHINE_NAME=lab-host
+LOGIN_NAME=operator
+LOCALE=en_US.UTF-8
+```
+
+Use one assignment per line. Blank lines, comments, optional `export`,
+single-quoted literals and double-quoted escapes are supported. Dollar
+signs stay literal, including in password hashes. ConfigX never exports
+these values into the process environment. Keep the file private and
+use trusted templates and schemas, since they choose which names to read
+and where those values appear. For an unfamiliar file use `--no-env-file`
+and leave `--from-env` off.
 
 ## Automation
 
@@ -194,7 +344,7 @@ Given a password file mounted at `/run/secrets/db_password`, check the
 configuration without creating a file. Remove `--dry-run` to write it.
 
 ```sh
-./configx generate --schema examples/config.schema.json \
+./configx create config --schema examples/config.schema.json \
   --non-interactive --dry-run \
   --set server.port=9090 --set server.tls=true \
   --secret-file database.password=/run/secrets/db_password
@@ -204,7 +354,7 @@ For environment input, set `DB_PASSWORD` through your environment or CI
 secret store and run the following command.
 
 ```sh
-./configx generate --schema examples/config.schema.json \
+./configx create config --schema examples/config.schema.json \
   --non-interactive --from-env --output config.yaml
 ```
 
@@ -212,22 +362,23 @@ Values take precedence in this order, highest first.
 
 1. Interactive answers, unless `--non-interactive` is set
 2. Explicit `--set` or `--secret-file` bindings, last binding wins
-3. Schema `x-env` bindings when `--from-env` is enabled
-4. Existing YAML or JSON supplied with `--values FILE`
-5. Scalar schema defaults
+3. Schema `x-env` bindings from the local or explicitly selected environment file
+4. Schema `x-env` bindings from the system when `--from-env` is enabled
+5. Existing YAML or JSON supplied with `--from FILE`
+6. Scalar schema defaults
 
-Use `--values config.yaml --only-missing` to focus the first missing
+Use `--from config.yaml --only-missing` to focus the first missing
 required field in each section. All fields remain accessible for review.
 Defaults are applied on loading a section. Generating a separate file
 from values rewrites YAML without copying comments or formatting. Validation
 checks the file as supplied, without applying defaults. Failures exit
-nonzero. A dry run still prompts unless you request non-interactive mode.
+nonzero. Use `--non-interactive` to avoid prompts even in a terminal.
 
 ## Automatic schema detection
 
-`edit` and `validate` use the same schema for the form and validation.
+ConfigX uses the same schema detection for editing, filling templates and validation.
 For example, put `service.schema.json` next to `service.yaml` or `service.yml`
-and run `configx edit service.yaml`. To share one schema across several files,
+and run `configx edit config service.yaml`. To share one schema across several files,
 add a [YAML Language Server modeline](https://github.com/redhat-developer/yaml-language-server#using-a-modeline)
 among the opening comments.
 
@@ -257,7 +408,7 @@ The existing single-document, object-root and schema feature limits apply.
 
 ### Default schema comments
 
-`generate` and `edit` add a schema comment on save for built-in profiles
+`create config` and `edit config` add a schema comment on save for built-in profiles
 and local JSON schemas in or below the output directory. ConfigX skips
 other locations and custom remote URLs by default. It preserves an existing
 modeline on ordinary edits. Adding just the first comment leaves all other
@@ -281,23 +432,23 @@ when there are no other edits. For example, to review an unmarked file
 without adding a modeline, run
 
 ```sh
-configx edit --schema-comment=false autoinstall.yaml
+configx edit config --schema-comment=false autoinstall.yaml
 ```
 
 An explicit `--schema-comment` requests a reference even for a public
-schema URL. Avoid embedding private URLs. `generate` still requires `--schema`.
+schema URL. Avoid embedding private URLs. Use `--schema` to override detection.
 
 ## Schema sources
 
-`generate`, `edit` and `validate` accept a local file or an HTTP(S) URL
+`create config`, `edit config` and `validate config` accept a local file or an HTTP(S) URL
 through `--schema`. Both sources support JSON and YAML. For example, open
 the Ubuntu Autoinstall editor directly with Canonical's schema.
 
 ```sh
 schema=https://raw.githubusercontent.com/canonical/subiquity/main/autoinstall-schema.json
-./configx generate --schema "$schema" --output autoinstall.yaml
-./configx validate --schema "$schema" --ready autoinstall.yaml
-./configx edit --schema "$schema" autoinstall.yaml
+./configx create config --schema "$schema" --output autoinstall.yaml
+./configx validate config --schema "$schema" --ready autoinstall.yaml
+./configx edit config --schema "$schema" autoinstall.yaml
 ```
 
 An explicit URL fetches the schema afresh on each invocation. For repeatable builds, pin a
@@ -331,7 +482,7 @@ for nested fields. Property names cannot contain dots or equals signs.
   combination of JSON Schema constraints.
 - With `--set`, pass arrays as JSON. Free-form objects and alternatives
   without a single declared type also take JSON, including quotes for
-  JSON strings. Use `--values` for larger structures.
+  JSON strings. Use `--from` for larger structures.
 - The form follows nonrecursive local JSON Pointer references to named
   definitions. External references are disabled. Files must contain one
   object with string keys and no YAML aliases.
@@ -363,8 +514,8 @@ in the YAML preview. **F5** shows issues before saving.
 For general cloud-init provisioning without an installer, use
 
 ```sh
-configx generate --schema builtin://cloud-init --output user-data
-configx validate --ready --schema builtin://cloud-init user-data
+configx create config -p cloud-init --output user-data
+configx validate config --ready --schema builtin://cloud-init user-data
 ```
 
 The general cloud-init editor expects a `#cloud-config` header on existing
@@ -380,12 +531,12 @@ private file. The CLI copies the hash as supplied.
 ```sh
 curl -fsSL https://raw.githubusercontent.com/canonical/subiquity/main/autoinstall-schema.json \
   -o subiquity.schema.json
-./configx generate --schema subiquity.schema.json --non-interactive \
+./configx create config --schema subiquity.schema.json --non-interactive \
   --set version=1 --set identity.hostname=demo-host --set identity.username=demo \
   --secret-file identity.password=/run/secrets/password-hash \
   --set 'packages=["vim","git"]' --set ssh.install-server=true \
   --output autoinstall.yaml
-./configx validate --schema subiquity.schema.json autoinstall.yaml
+./configx validate config --schema subiquity.schema.json autoinstall.yaml
 ```
 
 ### Interactive walkthrough
@@ -393,7 +544,7 @@ curl -fsSL https://raw.githubusercontent.com/canonical/subiquity/main/autoinstal
 `configx` opens the launcher. To open the built-in Ubuntu editor directly, run
 
 ```sh
-configx generate --schema builtin://ubuntu-autoinstall --cloud-config --output autoinstall.yaml
+configx create config -p ubuntu-autoinstall --output autoinstall.yaml
 ```
 
 Use **F8** to open setup from anywhere in the form. A tick means a value
@@ -485,20 +636,20 @@ the target before installing. Press **Esc** to revise or **s** to save.
 
 #### Check readiness
 
-For built-in Ubuntu configurations, **F5**, `configx validate --ready` and
+For built-in Ubuntu configurations, **F5**, `configx validate config --ready` and
 batch generation share storage and network checks. They catch conflicting
 layouts, incomplete manual actions, malformed IP addresses, routes and DNS
 entries and missing Wi-Fi access points. Additional checks include unknown
 installer keys, invalid interactive screens, malformed SSH public keys,
 duplicate cloud accounts, relative file destinations and missing device
-references. Plain `validate` checks the schema and file format. Target
+references. Plain `validate config` checks the schema and file format. Target
 flags enable readiness checks as well. ConfigX does not simulate Curtin,
 run commands from the configuration or verify network reachability.
 
 For the full Subiquity schema, generation requires an identity with
 nonblank hostname, username and a hash-shaped password, or a non-empty
 `user-data` object in place of identity. With the latter, verify login access
-yourself. These checks run during generation and readiness validation. Plain `validate`
+yourself. These checks run during generation and readiness validation. Plain `validate config`
 reports schema validity, which permits `version: 1` alone. The
 [minimal example](examples/autoinstall.schema.json) remains available
 for offline demonstrations.
@@ -511,17 +662,17 @@ the ISO read-only and obtains installation choices from
 source. A source missing from the selected ISO fails readiness.
 
 ```sh
-configx inspect-iso /path/to/ubuntu.iso
-configx edit autoinstall.yaml --iso /path/to/ubuntu.iso
-configx validate --ready autoinstall.yaml --release 26.04 --iso /path/to/ubuntu.iso
-configx check-ventoy /path/to/mounted/Ventoy
+configx inspect iso /path/to/ubuntu.iso
+configx edit config autoinstall.yaml --iso /path/to/ubuntu.iso
+configx validate config --ready autoinstall.yaml --release 26.04 --iso /path/to/ubuntu.iso
+configx validate ventoy /path/to/mounted/Ventoy
 ```
 
 `--release` accepts `24.04` or `26.04` and checks the ISO label when supplied.
 Both use the same pinned schema snapshots. This check cannot determine the
 installer revision that will run after an online refresh.
 
-`check-ventoy` reads `/ventoy/ventoy.json` and checks explicit Ubuntu images
+`validate ventoy` reads `/ventoy/ventoy.json` and checks explicit Ubuntu images
 in `auto_install` against their cloud-config templates. Pass
 `--image /iso/custom.iso` for renamed Ubuntu images. It reports when
 `autosel` is zero. In that case select the template manually in the boot menu.
@@ -530,8 +681,8 @@ The check does not boot the USB, expand variables or process split metadata.
 To prepare files in a **new staging directory**, use one of these commands.
 
 ```sh
-configx export autoinstall.yaml --output ./nocloud
-configx export autoinstall.yaml --output ./ventoy --ventoy-image /iso/ubuntu.iso
+configx export nocloud autoinstall.yaml -o ./nocloud
+configx export ventoy autoinstall.yaml -o ./ventoy --image /iso/ubuntu.iso
 ```
 
 NoCloud export creates `user-data` and `meta-data` with a fresh instance ID.
@@ -540,26 +691,26 @@ to `/ventoy/autoinstall.yaml`. Merge the mapping into any existing Ventoy
 configuration. Keep staged files private. Neither command modifies an
 existing destination. Use `--iso` on export to check the source as well.
 
-For direct installation media, pass `--media` when generating with the built-in
+For direct installation media, pass `--format media` when generating with the built-in
 Ubuntu profile. ConfigX emits the headerless `autoinstall:` wrapper. ConfigX recognises this
 format on edit and rejects sibling keys. The launcher still defaults to
 cloud-config for Ventoy.
 
 ### NoCloud delivery
 
-The launcher defaults to cloud-config. The explicit Ubuntu `generate` command
-keeps its standalone default for existing scripts. For
+New Ubuntu configurations default to cloud-config. Use
+`--format standalone` for the bare mapping or `--format media` for a headerless wrapper. For
 [delivery through cloud-init](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html),
-use `--cloud-config --output user-data` to create the NoCloud file with the
+use `--format cloud-config --output user-data` to create the NoCloud file with the
 `#cloud-config` header and a top-level `autoinstall` mapping.
 
 ```sh
-configx generate --schema builtin://ubuntu-autoinstall --non-interactive \
-  --values autoinstall.yaml --cloud-config --output user-data
-configx validate --schema builtin://ubuntu-autoinstall --ready user-data
+configx create config -p ubuntu-autoinstall --non-interactive \
+  --from autoinstall.yaml --format cloud-config --output user-data
+configx validate config --schema builtin://ubuntu-autoinstall --ready user-data
 ```
 
-With the Ubuntu profile, `edit`, `validate` and `generate --values` recognize
+With the Ubuntu profile, `edit config`, `validate config` and `create config --from` recognize
 that header automatically. They operate on the inner mapping. The editor
 preserves sibling cloud-init settings. Use **Cloud-init** to edit those
 siblings. Additional cloud-init checks apply to the built-in schemas.
@@ -611,11 +762,11 @@ order. New YAML uses two-space indentation.
 The built-in Ubuntu rules apply inside `autoinstall:` and to standalone
 files. The built-in cloud-init rules also apply inside `user-data`.
 Adding a missing modeline alone leaves key order unchanged. To reorder an
-existing file, generate a separate output with `--values` and `--output`.
+existing file, generate a separate output with `--from` and `--output`.
 
 ## Coverage and verification
 
-`configx inventory` prints JSON describing the compiled forms, nested paths,
+`configx inspect profile NAME --json` prints JSON describing the compiled forms, nested paths,
 alternatives, controls and embedded schema digests. The inventory includes
 both direct and wrapped forms, so counts include repeated branches.
 `task coverage` compares the forms against the pinned snapshots in
@@ -644,6 +795,8 @@ task cli:build
 export AUTOINSTALL_SCHEMA="$PWD/profiles/ubuntu-autoinstall/subiquity.schema.json"
 go test -race -count=1 ./...
 python3 tests/launcher.py
+python3 tests/actions.py
+python3 tests/template.py
 python3 tests/network.py
 python3 tests/autoinstall.py "$AUTOINSTALL_SCHEMA"
 ```

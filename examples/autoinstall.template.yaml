@@ -1,0 +1,20 @@
+#cloud-config
+# yaml-language-server: $schema=https://raw.githubusercontent.com/canonical/cloud-init/main/cloudinit/config/schemas/schema-cloud-config-v1.json
+autoinstall:
+  version: 1
+  locale: ${LOCALE:-en_US.UTF-8}
+  keyboard:
+    layout: ${KEYBOARD_LAYOUT:-us}
+  identity:
+    hostname: ${MACHINE_NAME}
+    username: ${LOGIN_NAME}
+    password: ${LOGIN_HASH}
+  storage:
+    layout:
+      name: lvm
+      match:
+        serial: ${DISK_SERIAL}
+  packages:
+    - curl
+    - vim
+  shutdown: reboot

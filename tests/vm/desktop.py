@@ -38,15 +38,15 @@ EOF""")
         run("openssl", "passwd", "-6", "-stdin", input=password.encode() + b"\n",
             stdout=out)
     config = work / "autoinstall.yaml"
-    run(cli, "generate", "--schema", schema, "--non-interactive",
-        "--values", work / "values",
+    run(cli, "create", "config", "--schema", schema, "--non-interactive",
+        "--from", work / "values",
         "--set", "identity.hostname=cb-guest", "--set", "identity.username=cbdemo",
         "--secret-file", f"identity.password={password_hash}", "--output", config)
-    run(cli, "validate", "--ready", "--schema", schema, config)
+    run(cli, "validate", "config", "--ready", "--schema", schema, config)
     user_data = work / "user-data"
-    run(cli, "generate", "--schema", schema, "--values", config, "--non-interactive",
-        "--cloud-config", "--output", user_data)
-    run(cli, "validate", "--ready", "--schema", schema, user_data)
+    run(cli, "create", "config", "--schema", schema, "--from", config, "--non-interactive",
+        "--format", "cloud-config", "--output", user_data)
+    run(cli, "validate", "config", "--ready", "--schema", schema, user_data)
     seed = user_data.read_text()
     header = ("#cloud-config\n# yaml-language-server: $schema=https://raw.githubusercontent.com/"
               "canonical/cloud-init/main/cloudinit/config/schemas/schema-cloud-config-v1.json\n")
@@ -169,7 +169,7 @@ def main():
         work = Path(temp)
         cli = Path("configx").resolve()
         if args.iso:
-            media = json.loads(subprocess.check_output([cli, "inspect-iso", args.iso]))
+            media = json.loads(subprocess.check_output([cli, "inspect", "iso", "--json", args.iso]))
             if not args.source:
                 args.source = next(item["ID"] for item in media["Sources"] if item["Default"])
         password = prepare(work, cli, args.schema, args.source or "ubuntu-desktop-minimal")

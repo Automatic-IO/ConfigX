@@ -12,9 +12,9 @@ schema = str(Path("profiles/ubuntu-autoinstall/subiquity.schema.json").resolve()
 
 def start():
     child = pexpect.spawn(cli, cwd=work, encoding="utf8", timeout=6, dimensions=(26, 100))
-    if child.expect_exact(["Create a configuration", "\x1b[6n"]) == 1:
+    if child.expect_exact(["Choose an action", "\x1b[6n"]) == 1:
         child.send("\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[1;1R")
-        child.expect_exact("Create a configuration")
+        child.expect_exact("Choose an action")
     return child
 
 
@@ -35,12 +35,15 @@ with tempfile.TemporaryDirectory() as work:
     path.write_text(original)
     for action in ("", "j", "jj"):
         child = start()
-        for key in action + "\r":
+        for key in action + "\r\r":
             child.send(key)
-        child.expect_exact("Ubuntu Autoinstall")
-        child.send("j")
-        child.send("\r")
-        child.expect_exact("autoinstall.yaml")
+        if not action:
+            for key in "\r\r\r":
+                child.send(key)
+            child.expect_exact("autoinstall.yaml")
+        else:
+            child.expect_exact("Configuration file")
+            child.send(path.name)
         child.send("\r")
         if action == "jj":
             child.expect_exact("Configuration valid.")
@@ -52,21 +55,22 @@ with tempfile.TemporaryDirectory() as work:
         assert path.read_text() == original
 
     child = start()
-    for key in "jj\rjjj\r":
+    for key in "\r\rjj\r":
         child.send(key)
     child.expect_exact("Schema path")
     child.send(schema + "\r")
     child.expect_exact("config.yaml")
     child.send("\x15autoinstall.yaml\r")
-    child.expect_exact("Configuration valid.")
-    finish(child)
+    child.expect_exact("CONFIGX")
+    child.send("\x03")
+    finish(child, 1)
     for args in ([], ["--help"]):
         assert "Usage:" in subprocess.check_output([cli, *args], stdin=subprocess.DEVNULL, text=True)
     print("Launcher create, edit, validate, custom schema, cancellation and help passed")
 
     # An incomplete review can only save a private sibling, never the existing target.
     child = start()
-    for key in ["\r", "\r"]:
+    for key in "\r" * 5:
         child.send(key)
     child.expect_exact("autoinstall.yaml")
     child.send("\r")
@@ -87,13 +91,13 @@ with tempfile.TemporaryDirectory() as work:
     child = start()
     for key in ["j", "\r", "\r"]:
         child.send(key)
-    child.expect_exact("autoinstall.yaml")
-    child.send("\x15" + draft.name + "\r")
+    child.expect_exact("Configuration file")
+    child.send(draft.name + "\r")
     child.expect_exact("CONFIGX")
     for key in ["/", "user-data", "\r", "e", '{"users":["default"]}', "\r", "r", "s"]:
         child.send(key)
     finish(child)
-    subprocess.run([cli, "validate", "--ready", "--schema", "builtin://ubuntu-autoinstall",
+    subprocess.run([cli, "validate", "config", "--ready", "--schema", "builtin://ubuntu-autoinstall",
                     str(draft)], check=True)
     assert "en_US.UTF-8" in draft.read_text()
     assert path.read_text() == original
@@ -101,7 +105,7 @@ with tempfile.TemporaryDirectory() as work:
 
     # The general cloud-init profile has a header and no installer wrapper.
     child = start()
-    for key in ["\r", "j", "j", "\r", "\r"]:
+    for key in "\r\r\rj\r\r":
         child.send(key)
     child.expect_exact("CONFIGX")
     for key in ["j", "\r", "cloud-host", "\r", "r", "s"]:
@@ -109,12 +113,12 @@ with tempfile.TemporaryDirectory() as work:
     finish(child)
     output = Path(work, "user-data")
     assert output.read_text() == header + "hostname: cloud-host\n"
-    subprocess.run([cli, "validate", "--ready", "--schema", "builtin://cloud-init", str(output)], check=True)
+    subprocess.run([cli, "validate", "config", "--ready", "--schema", "builtin://cloud-init", str(output)], check=True)
     print("Cloud-init generation and validation passed")
 
     # Edit the standalone fixture with the built-in Ubuntu form.
     child = start()
-    for key in ["j", "\r", "j", "\r", "\r"]:
+    for key in ["j", "\r", "\r", path.name, "\r"]:
         child.send(key)
     child.expect_exact("CONFIGX")
     for key in ["/", "storage", "\r", "\r"]:
@@ -135,7 +139,7 @@ with tempfile.TemporaryDirectory() as work:
     print("Guided storage, disk matching and LVM sizing passed")
 
     def edit(file, keys, *flags):
-        child = pexpect.spawn(cli, ["edit", str(file), *flags], cwd=work, encoding="utf8",
+        child = pexpect.spawn(cli, ["edit", "config", str(file), *flags], cwd=work, encoding="utf8",
                               timeout=6, dimensions=(26, 100))
         if child.expect_exact(["CONFIGX", "\x1b[6n"]) == 1:
             child.send("\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[1;1R")
@@ -155,7 +159,7 @@ with tempfile.TemporaryDirectory() as work:
     edit(path, ["j", "\r", "it_IT.UTF-8", "\r", "r", "s"])
     assert "locale: it_IT.UTF-8" in path.read_text()
     assert path.read_text().count("# yaml-language-server:") == 1
-    subprocess.run([cli, "validate", "--ready", str(path)], check=True)
+    subprocess.run([cli, "validate", "config", "--ready", str(path)], check=True)
 
     custom = Path(work, "service.yml")
     custom.write_text("port: 80\n")
@@ -166,5 +170,5 @@ with tempfile.TemporaryDirectory() as work:
     renamed = custom.rename(Path(work, "renamed.yaml"))
     edit(renamed, ["\r", "\x15", "81", "\r", "r", "s"])
     assert renamed.read_text().endswith("service.schema.json\nport: 81\n")
-    subprocess.run([cli, "validate", str(renamed)], check=True)
+    subprocess.run([cli, "validate", "config", str(renamed)], check=True)
     print("Schema detection, comment-only updates, custom edits and validation passed")
