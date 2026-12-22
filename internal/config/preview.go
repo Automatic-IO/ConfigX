@@ -176,6 +176,16 @@ func (m *editor) preview(width int) []string {
 
 func (m *editor) View() string {
 	width := max(20, m.width-2)
+	if m.mode >= helpPanel && m.mode <= keyPath {
+		return m.toolView(width)
+	}
+	if m.mode == passwordNew || m.mode == passwordConfirm {
+		title := "New login password"
+		if m.mode == passwordConfirm {
+			title = "Confirm login password"
+		}
+		return accent.Render(" "+title) + "\n\n " + m.box.View() + "\n\n " + m.message + "\n Enter Continue   Esc Cancel"
+	}
 	if m.reveal && m.canReveal() {
 		return m.revealView(width)
 	}

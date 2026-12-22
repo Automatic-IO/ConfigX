@@ -11,12 +11,16 @@ import (
 const cloudHeader = "#cloud-config"
 
 type envelope struct {
-	order                     map[string][]string
-	key                       string
-	source                    object
-	cloud, ubuntu             *js.Schema
-	cloudRoot, preserveHeader bool
-	comment                   string
+	notes                            *yaml.Node
+	exclusive                        bool
+	mediaSources                     map[string]string
+	release, label                   string
+	order                            map[string][]string
+	key                              string
+	source                           object
+	cloud, ubuntu                    *js.Schema
+	cloudRoot, preserveHeader, media bool
+	comment                          string
 }
 
 func hasCloudHeader(raw []byte) bool {
@@ -25,14 +29,19 @@ func hasCloudHeader(raw []byte) bool {
 }
 
 func unwrap(raw []byte, doc object, key string) (object, envelope, error) {
-	if key == "" || !hasCloudHeader(raw) {
+	media := !hasCloudHeader(raw)
+	if key == "autoinstall" && media && doc[key] != nil {
+		if len(doc) != 1 {
+			return nil, envelope{}, fmt.Errorf("installation media requires autoinstall as the only root key")
+		}
+	} else if key == "" || media {
 		return doc, envelope{}, nil
 	}
 	inner, ok := doc[key].(object)
 	if !ok {
 		return nil, envelope{}, fmt.Errorf("cloud-config requires a %s mapping", key)
 	}
-	return inner, envelope{key: key, source: doc}, nil
+	return inner, envelope{key: key, source: doc, media: media}, nil
 }
 
 // Keep sibling cloud-init settings outside the Ubuntu form and mask them in previews.
@@ -56,9 +65,12 @@ func (e envelope) serialize(value any, preview bool) ([]byte, error) {
 	if err := doc.Encode(value); err != nil {
 		return nil, err
 	}
+	if !preview && e.notes != nil {
+		copyNotes(e.notes, &doc)
+	}
 	orderNode(&doc, "", e.order)
 	var buf bytes.Buffer
-	if e.key != "" || e.cloudRoot || e.preserveHeader {
+	if (e.key != "" && !e.media) || e.cloudRoot || e.preserveHeader {
 		buf.WriteString(cloudHeader + "\n")
 	}
 	if e.comment != "" {

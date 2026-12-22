@@ -25,6 +25,10 @@ with tempfile.TemporaryDirectory() as work:
     def send(*keys):
         for key in keys:
             child.send(key)
+            # Drain intermediate repaints so a full PTY cannot combine
+            # consecutive Escape presses into a single terminal sequence.
+            if key == esc:
+                child.expect(pexpect.TIMEOUT, timeout=0.1)
 
     if child.expect_exact(["CONFIGX", "\x1b[6n"]) == 1:
         child.send("\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[1;1R")

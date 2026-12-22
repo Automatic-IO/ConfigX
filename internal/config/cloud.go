@@ -35,9 +35,18 @@ func (e envelope) issues(root *field, data object, profile bool) issues {
 	checkRoot := func(f *field, v object) issues {
 		if profile {
 			list := diagnose(f, v)
+			if f.schema == e.cloud && e.cloud != nil {
+				list = append(list, cloudIssues(v)...)
+			}
 			if f.schema == e.ubuntu {
-				list = append(list, storageIssues(v)...)
-				list = append(list, networkIssues(v)...)
+				list = append(list, installerIssues(f, v)...)
+				if source, ok := v["source"].(object); ok && e.mediaSources != nil {
+					if id, ok := source["id"].(string); ok {
+						if _, found := e.mediaSources[id]; !found {
+							list = append(list, issue{[]string{"source", "id"}, "source unavailable on selected ISO"})
+						}
+					}
+				}
 			}
 			return list
 		}
@@ -55,8 +64,13 @@ func (e envelope) issues(root *field, data object, profile bool) issues {
 			return list
 		}
 		list = append(list, prefixed(checkRoot(&field{schema: e.ubuntu}, installer), "autoinstall")...)
-	} else if e.key != "" {
-		for _, item := range schemaIssues(e.cloud, e.document(data, false)) {
+	} else if e.key != "" && !e.media {
+		outer := e.document(data, false)
+		outerIssues := schemaIssues(e.cloud, outer)
+		if profile {
+			outerIssues = append(outerIssues, cloudIssues(outer)...)
+		}
+		for _, item := range outerIssues {
 			// Subiquity already checked version and the installer mapping.
 			if len(item.path) > 0 && item.path[0] == e.key {
 				continue
@@ -65,7 +79,11 @@ func (e envelope) issues(root *field, data object, profile bool) issues {
 		}
 	}
 	if nested, ok := installer["user-data"].(object); ok {
-		extra := prefixed(schemaIssues(e.cloud, nested), "user-data")
+		extra := schemaIssues(e.cloud, nested)
+		if profile {
+			extra = append(extra, cloudIssues(nested)...)
+		}
+		extra = prefixed(extra, "user-data")
 		if e.cloudRoot {
 			extra = prefixed(extra, "autoinstall")
 		}

@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestCommands(t *testing.T) {
@@ -70,6 +73,33 @@ func TestUbuntuDefaultFilename(t *testing.T) {
 		}
 		if err != nil || !bytes.HasPrefix(b, []byte(prefix)) || bytes.Count(b, []byte("# yaml-language-server:")) != 1 {
 			t.Fatalf("wrapped=%v: %s (%v)", wrapped, b, err)
+		}
+	}
+}
+
+func TestMediaLauncher(t *testing.T) {
+	for _, tc := range []struct {
+		action   int
+		expected string
+	}{
+		{inspectAction, "inspect-iso -- demo.iso"},
+		{ventoyAction, "check-ventoy -- volume"},
+		{isoAction, "generate --schema builtin://ubuntu-autoinstall --cloud-config --iso demo.iso --output autoinstall.yaml"},
+	} {
+		m := &launcher{action: tc.action, box: textinput.New()}
+		enter := tea.KeyMsg{Type: tea.KeyEnter}
+		m.Update(enter)
+		if tc.action == ventoyAction {
+			m.box.SetValue("volume")
+		} else {
+			m.box.SetValue("demo.iso")
+		}
+		m.Update(enter)
+		if tc.action == isoAction {
+			m.Update(enter)
+		}
+		if !m.ready || strings.Join(m.arguments(), " ") != tc.expected {
+			t.Fatal(m.arguments())
 		}
 	}
 }

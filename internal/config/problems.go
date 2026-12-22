@@ -53,26 +53,7 @@ func (m *editor) problemKey(k string) {
 		m.mode = m.returnMode
 	case "enter":
 		target := list[m.problemIndex]
-		m.mode = browse
-		m.stack = nil
-		m.open(m.root, m.data)
-		for i, key := range target.path {
-			row := slices.IndexFunc(m.rows, func(f *field) bool { return f.key() == key })
-			if row < 0 {
-				break
-			}
-			m.cursor = row
-			f := m.current()
-			// Highlight the nearest editable row. Never select a branch or
-			// change the document on behalf of the user during navigation.
-			if i == len(target.path)-1 || len(f.alternatives()) > 0 || f.schema.ReadOnly || f.schema.Const != nil {
-				break
-			}
-			if f.typ != "array" && f.typ != "object" {
-				break
-			}
-			m.beginTyped(f)
-		}
+		m.jump(target.path)
 		m.message = target.String()
 	}
 }
@@ -108,4 +89,27 @@ func (m *editor) problemView() string {
 	}
 	line(accent.Render(" Enter Go to field   ↑↓ Select   Esc Back"))
 	return strings.Join(lines, "\n")
+}
+
+func (m *editor) jump(path []string) {
+	m.mode = browse
+	m.stack = nil
+	m.open(m.root, m.data)
+	for i, key := range path {
+		row := slices.IndexFunc(m.rows, func(f *field) bool { return f.key() == key })
+		if row < 0 {
+			break
+		}
+		m.cursor = row
+		f := m.current()
+		// Highlight the nearest editable row. Never select a branch or
+		// change the document on behalf of the user during navigation.
+		if i == len(path)-1 || len(f.alternatives()) > 0 || f.schema.ReadOnly || f.schema.Const != nil {
+			break
+		}
+		if f.typ != "array" && f.typ != "object" {
+			break
+		}
+		m.beginTyped(f)
+	}
 }

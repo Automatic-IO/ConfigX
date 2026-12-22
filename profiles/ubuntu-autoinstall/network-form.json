@@ -1,43 +1,710 @@
 {
   "type": "object",
   "properties": {
-    "version": {"title": "Netplan version", "type": "integer", "const": 2, "default": 2, "description": "Netplan uses version 2. Enter restores it."},
-    "renderer": {"title": "Renderer", "type": "string", "enum": ["NetworkManager", "networkd"], "description": "Choose NetworkManager for desktops or networkd for servers, or keep the system default."},
-    "ethernets": {"title": "Ethernet", "type": "object", "description": "Press a to add an interface by its name on the target machine, such as enp1s0.", "additionalProperties": {"$ref": "#/$defs/interface"}},
-    "wifis": {"title": "Wi-Fi", "type": "object", "description": "Press a to add a wireless interface such as wlp2s0. Configure access points inside it.", "additionalProperties": {
+    "version": {
+      "title": "Netplan version",
+      "type": "integer",
+      "const": 2,
+      "default": 2,
+      "description": "Netplan uses version 2. Enter restores it."
+    },
+    "renderer": {
+      "title": "Renderer",
+      "type": "string",
+      "enum": [
+        "NetworkManager",
+        "networkd"
+      ],
+      "description": "Choose NetworkManager for desktops or networkd for servers, or keep the system default."
+    },
+    "ethernets": {
+      "title": "Ethernet",
       "type": "object",
-      "allOf": [{"$ref": "#/$defs/interface"}],
-      "properties": {
-        "access-points": {"type": "object", "title": "Access points", "description": "Press a to enter the Wi-Fi network name (SSID). Open it to set a password. For an open network, press 0 inside an empty SSID.", "additionalProperties": {
-          "type": "object", "properties": {
-            "password": {"type": "string", "title": "Wi-Fi password", "description": "Hidden while typing. The saved YAML contains the password in plaintext. Keep the file private."},
-            "hidden": {"type": "boolean", "title": "Hidden SSID", "description": "Enable if the access point does not broadcast its name."}
-          }
-        }}
+      "description": "Press a to add an interface by its name on the target machine, such as enp1s0.",
+      "additionalProperties": {
+        "$ref": "#/$defs/physical"
       }
-    }}
+    },
+    "wifis": {
+      "title": "Wi-Fi",
+      "type": "object",
+      "description": "Press a to add a wireless interface such as wlp2s0. Configure access points inside it.",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/physical"
+          }
+        ],
+        "properties": {
+          "access-points": {
+            "type": "object",
+            "title": "Access points",
+            "description": "Press a to enter the Wi-Fi network name (SSID). Open it to set a password. For an open network, press 0 inside an empty SSID.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "password": {
+                  "type": "string",
+                  "title": "Wi-Fi password",
+                  "description": "Hidden while typing. The saved YAML contains the password in plaintext. Keep the file private."
+                },
+                "hidden": {
+                  "type": "boolean",
+                  "title": "Hidden SSID",
+                  "description": "Enable if the access point does not broadcast its name."
+                },
+                "auth": {
+                  "$ref": "#/$defs/auth"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "infrastructure",
+                    "adhoc",
+                    "ap"
+                  ]
+                },
+                "band": {
+                  "type": "string",
+                  "enum": [
+                    "5GHz",
+                    "2.4GHz"
+                  ]
+                },
+                "channel": {
+                  "type": "integer"
+                },
+                "bssid": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bridges": {
+      "type": "object",
+      "title": "Bridges",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "stp": {
+                "type": "boolean"
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "ageing-time": {
+                "type": "string"
+              },
+              "forward-delay": {
+                "type": "string"
+              },
+              "hello-time": {
+                "type": "string"
+              },
+              "max-age": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "bonds": {
+      "type": "object",
+      "title": "Bonds",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "balance-rr",
+                  "active-backup",
+                  "balance-xor",
+                  "broadcast",
+                  "802.3ad",
+                  "balance-tlb",
+                  "balance-alb"
+                ]
+              },
+              "lacp-rate": {
+                "type": "string",
+                "enum": [
+                  "slow",
+                  "fast"
+                ]
+              },
+              "primary": {
+                "type": "string"
+              },
+              "mii-monitor-interval": {
+                "type": "string"
+              },
+              "transmit-hash-policy": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "vlans": {
+      "type": "object",
+      "title": "Vlans",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "link": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4094
+          }
+        }
+      }
+    },
+    "vrfs": {
+      "type": "object",
+      "title": "Vrfs",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "table": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "dummy-devices": {
+      "type": "object",
+      "title": "Dummy Devices",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {}
+      }
+    },
+    "tunnels": {
+      "type": "object",
+      "title": "Tunnels",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ipip",
+              "gre",
+              "sit",
+              "isatap",
+              "vti",
+              "ip6ip6",
+              "ipip6",
+              "ip6gre",
+              "vti6",
+              "gretap",
+              "ip6gretap",
+              "wireguard",
+              "vxlan"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "x-sensitive": true
+          },
+          "local": {
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "ttl": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "type": "object",
+                  "properties": {
+                    "public": {
+                      "type": "string"
+                    },
+                    "shared": {
+                      "type": "string",
+                      "x-sensitive": true
+                    }
+                  }
+                },
+                "allowed-ips": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "endpoint": {
+                  "type": "string"
+                },
+                "keepalive": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "modems": {
+      "type": "object",
+      "title": "Modems",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "apn": {
+            "type": "string"
+          },
+          "device-id": {
+            "type": "string"
+          },
+          "network-id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "x-sensitive": true
+          },
+          "pin": {
+            "type": "string",
+            "x-sensitive": true
+          },
+          "auto-config": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "virtual-ethernets": {
+      "type": "object",
+      "title": "Virtual Ethernets",
+      "additionalProperties": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/$defs/interface"
+          }
+        ],
+        "properties": {
+          "peer": {
+            "type": "string"
+          }
+        }
+      }
+    }
   },
-  "required": ["version"],
+  "required": [
+    "version"
+  ],
   "$defs": {
     "interface": {
       "type": "object",
       "properties": {
-        "dhcp4": {"type": "boolean", "title": "IPv4 DHCP", "description": "Enable for automatic IPv4. For static IPv4, disable DHCP and add an address, a default route and DNS."},
-        "dhcp6": {"type": "boolean", "title": "IPv6 DHCP", "description": "Enable to request IPv6 settings via DHCPv6."},
-        "addresses": {"type": "array", "title": "Static addresses", "description": "Press a to add an IP with prefix length, for example 192.0.2.10/24 or 2001:db8::10/64.", "items": {"type": "string"}},
-        "routes": {"type": "array", "title": "Gateway and routes", "description": "Press a and set Gateway for a default route. Change Destination for a specific subnet.", "items": {
+        "dhcp4": {
+          "type": "boolean",
+          "title": "IPv4 DHCP",
+          "description": "Enable for automatic IPv4. For static IPv4, disable DHCP and add an address, a default route and DNS."
+        },
+        "dhcp6": {
+          "type": "boolean",
+          "title": "IPv6 DHCP",
+          "description": "Enable to request IPv6 settings via DHCPv6."
+        },
+        "addresses": {
+          "type": "array",
+          "title": "Static addresses",
+          "description": "Press a to add an IP with prefix length, for example 192.0.2.10/24 or 2001:db8::10/64.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "routes": {
+          "type": "array",
+          "title": "Gateway and routes",
+          "description": "Press a and set Gateway for a default route. Change Destination for a specific subnet.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "via": {
+                "type": "string",
+                "title": "Gateway",
+                "description": "Router IP without prefix, for example 192.0.2.1."
+              },
+              "to": {
+                "type": "string",
+                "title": "Destination",
+                "default": "default",
+                "description": "Use default for the gateway or enter a subnet with its prefix."
+              },
+              "metric": {
+                "type": "integer",
+                "minimum": 0,
+                "title": "Route metric",
+                "description": "Lower metrics take priority."
+              },
+              "from": {
+                "type": "string"
+              },
+              "table": {
+                "type": "integer"
+              },
+              "mtu": {
+                "type": "integer"
+              },
+              "on-link": {
+                "type": "boolean"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "global",
+                  "link",
+                  "host"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unicast",
+                  "blackhole",
+                  "unreachable",
+                  "prohibit",
+                  "throw",
+                  "local",
+                  "broadcast",
+                  "multicast",
+                  "anycast",
+                  "nat",
+                  "xresolve"
+                ]
+              }
+            }
+          }
+        },
+        "nameservers": {
+          "type": "object",
+          "title": "DNS",
+          "description": "Choose DNS servers and optional search domains.",
+          "properties": {
+            "addresses": {
+              "type": "array",
+              "title": "DNS servers",
+              "description": "Press a to add an IPv4 or IPv6 address without a prefix.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "search": {
+              "type": "array",
+              "title": "Search domains",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "optional": {
+          "type": "boolean",
+          "title": "Optional at boot",
+          "description": "With networkd, allow startup without waiting for this interface."
+        },
+        "mtu": {
+          "type": "integer"
+        },
+        "ipv6-mtu": {
+          "type": "integer"
+        },
+        "accept-ra": {
+          "type": "boolean"
+        },
+        "ipv6-privacy": {
+          "type": "boolean"
+        },
+        "critical": {
+          "type": "boolean"
+        },
+        "ignore-carrier": {
+          "type": "boolean"
+        },
+        "macaddress": {
+          "type": "string"
+        },
+        "ipv6-address-token": {
+          "type": "string"
+        },
+        "dhcp4-overrides": {
+          "$ref": "#/$defs/overrides"
+        },
+        "dhcp6-overrides": {
+          "$ref": "#/$defs/overrides"
+        },
+        "renderer": {
+          "title": "Renderer",
+          "type": "string",
+          "enum": [
+            "NetworkManager",
+            "networkd"
+          ],
+          "description": "Choose NetworkManager for desktops or networkd for servers, or keep the system default."
+        },
+        "link-local": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ipv4",
+              "ipv6"
+            ]
+          }
+        },
+        "ipv6-address-generation": {
+          "type": "string",
+          "enum": [
+            "eui64",
+            "stable-privacy"
+          ]
+        },
+        "routing-policy": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "table": {
+                "type": "integer"
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "mark": {
+                "type": "integer"
+              },
+              "type-of-service": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "overrides": {
+      "type": "object",
+      "properties": {
+        "use-dns": {
+          "type": "boolean"
+        },
+        "use-ntp": {
+          "type": "boolean"
+        },
+        "use-routes": {
+          "type": "boolean"
+        },
+        "use-mtu": {
+          "type": "boolean"
+        },
+        "send-hostname": {
+          "type": "boolean"
+        },
+        "use-hostname": {
+          "type": "boolean"
+        },
+        "route-metric": {
+          "type": "integer"
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "use-domains": {
+          "type": [
+            "string",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "key-management": {
+          "type": "string",
+          "enum": [
+            "none",
+            "psk",
+            "psk-sha256",
+            "eap",
+            "eap-sha256",
+            "eap-suite-b-192",
+            "sae",
+            "802.1x"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "tls",
+            "peap",
+            "ttls"
+          ]
+        },
+        "password": {
+          "type": "string",
+          "x-sensitive": true
+        },
+        "client-key-password": {
+          "type": "string",
+          "x-sensitive": true
+        },
+        "identity": {
+          "type": "string"
+        },
+        "anonymous-identity": {
+          "type": "string"
+        },
+        "ca-certificate": {
+          "type": "string"
+        },
+        "client-certificate": {
+          "type": "string"
+        },
+        "client-key": {
+          "type": "string"
+        },
+        "phase2-auth": {
+          "type": "string"
+        }
+      }
+    },
+    "physical": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/interface"
+        }
+      ],
+      "properties": {
+        "match": {
           "type": "object",
           "properties": {
-            "via": {"type": "string", "title": "Gateway", "description": "Router IP without prefix, for example 192.0.2.1."},
-            "to": {"type": "string", "title": "Destination", "default": "default", "description": "Use default for the gateway or enter a subnet with its prefix."},
-            "metric": {"type": "integer", "minimum": 0, "title": "Route metric", "description": "Lower metrics take priority."}
+            "name": {
+              "type": "string"
+            },
+            "macaddress": {
+              "type": "string"
+            },
+            "driver": {
+              "type": [
+                "array",
+                "string"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
           }
-        }},
-        "nameservers": {"type": "object", "title": "DNS", "description": "Choose DNS servers and optional search domains.", "properties": {
-          "addresses": {"type": "array", "title": "DNS servers", "description": "Press a to add an IPv4 or IPv6 address without a prefix.", "items": {"type": "string"}},
-          "search": {"type": "array", "title": "Search domains", "items": {"type": "string"}}
-        }},
-        "optional": {"type": "boolean", "title": "Optional at boot", "description": "With networkd, allow startup without waiting for this interface."}
+        },
+        "set-name": {
+          "type": "string"
+        },
+        "wakeonlan": {
+          "type": "boolean"
+        },
+        "auth": {
+          "$ref": "#/$defs/auth"
+        }
       }
     }
   }

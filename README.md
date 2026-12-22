@@ -33,13 +33,19 @@ Choose **Create a configuration** and select an offline profile.
 | --- | --- | --- |
 | Ubuntu Autoinstall (cloud-config), the default | `autoinstall.yaml` | `#cloud-config` with settings inside `autoinstall:` |
 | Ubuntu Autoinstall (standalone) | `autoinstall.yaml` | Installer settings starting with `version: 1` |
+| Ubuntu Autoinstall (installation media wrapper) | `autoinstall.yaml` | Only the top-level `autoinstall:` mapping, without a cloud header |
 | Cloud-init | `user-data` | `#cloud-config` with general provisioning settings |
 
 For a Ventoy Ubuntu cloud-init template, choose the first option. This
 creates the template only. Match it to the ISO in Ventoy's configuration
 and check the target disk before using it. Saving replaces the selected
-destination. Either Ubuntu option detects the existing format on edit.
+destination. All Ubuntu choices detect the existing format on edit.
 Use **Custom schema from file or URL** for another schema.
+
+To start with installation media, choose **Create from Ubuntu ISO**.
+Enter the ISO path and output path, then open **source → id**. Use **Tab**
+to complete paths. The launcher also offers **Inspect Ubuntu ISO** and
+**Check mounted Ventoy drive** without starting an edit.
 
 To try a custom schema directly from the checkout, run
 
@@ -71,11 +77,19 @@ for full-screen YAML at any width.
 | b | Reopen the type selector for a root with alternatives |
 | u / U | Undo or redo an applied edit, up to 50 steps |
 | Tab | Focus the YAML pane or return to the form |
+| F1 or ? | Show field help and editor shortcuts |
+| Ctrl+F | Find a nested field by path and jump to its nearest editable parent |
 | F2 | Toggle full-screen preview |
 | F3 | Compare the applied values with the input file |
 | F4 | Reveal or hide the current masked text field while editing |
 | F5 | List schema and profile issues, then press Enter to locate one |
+| F6 | Set and confirm a new login password at `identity.password` or a cloud user hash field |
+| F7 | Edit multiline text. Enter adds a line, Ctrl+S applies, Esc discards |
+| F8 | Open the setup checklist and filter by task or section |
+| F9 | Read source choices from an Ubuntu ISO |
+| Ctrl+O | Import one public key while entering an SSH authorized key |
 | r or Ctrl+S | Open review |
+| Ctrl+A | Choose a new destination from built-in Ubuntu or cloud-init review |
 | s | Confirm the write from a valid review screen |
 | d in incomplete review | Save a separate draft and exit |
 | Ctrl+C | Cancel without writing |
@@ -95,7 +109,10 @@ While editing a hidden text field, **F4** briefly shows your pending input.
 If the input is empty, it shows the saved value without copying it into the
 edit buffer. **F4** or **Esc** hides it again. The view closes after 10 seconds
 or on the next keypress. Only reveal credentials on a private terminal.
-Raw JSON sections have no reveal shortcut.
+Raw JSON sections have no reveal shortcut. In multiline mode, text you type
+is visible. For private scripts and file contents, the editor starts with an
+empty replacement and keeps the saved text hidden. Esc cancels the replacement.
+Tab completes paths when choosing an ISO, a public key or a new destination.
 
 The preview masks sensitive fields, profile-private sections and values
 without an identifiable schema. It shows the last applied edit, so press
@@ -112,7 +129,9 @@ Saving replaces the destination. Use `--output PATH` to choose
 another destination. **Output contains plaintext secrets.** The default
 output is ignored by Git in this repository. Protect any other paths you
 choose. On Unix the CLI writes a private temporary file (0600) in the
-destination directory and renames it after validation.
+destination directory and renames it after validation. Save As creates
+the requested new path exclusively so a file that appears during review
+cannot be replaced.
 
 ## Save and resume a draft
 
@@ -127,8 +146,9 @@ Keep it private. Drafts are unavailable in dry runs and batch mode.
 
 Run `configx`, choose **Edit an existing configuration**, select the same
 schema and enter the draft path. **F5** lists the remaining issues.
-Saving a completed edit updates the draft in place. To finish under a
-different name, load the draft with `--values` and choose `--output`.
+Saving a completed edit updates the draft in place. For built-in profiles,
+press **Ctrl+A** during review to save to a new path. ConfigX refuses an
+existing file for Save As. Batch users can supply `--values` and `--output`.
 
 ## Repair an existing file
 
@@ -152,8 +172,10 @@ additions. Press Esc to return, then **r** to review and **s** to confirm.
 
 Use `edit --dry-run` to try changes without writing. An unchanged document
 keeps its original bytes except for a missing schema comment added on save.
-Saving changed values rewrites the file as YAML
-and can discard comments, formatting and ordering. The editor checks the
+When editing in place, ConfigX carries comments across matching keys and
+list items identified by ID, name, path or unchanged scalar value. Changing
+those identifiers or removing entries can drop attached comments. Saving
+can change formatting and mapping order. The editor checks the
 original file contents again just before replacement and refuses changed
 or missing files and symlink destinations. This check does not lock the file.
 
@@ -192,8 +214,8 @@ Values take precedence in this order, highest first.
 
 Use `--values config.yaml --only-missing` to focus the first missing
 required field in each section. All fields remain accessible for review.
-Defaults are applied on loading a section. Generation rewrites
-YAML and does not preserve comments or original formatting. Validation
+Defaults are applied on loading a section. Generating a separate file
+from values rewrites YAML without copying comments or formatting. Validation
 checks the file as supplied, without applying defaults. Failures exit
 nonzero. A dry run still prompts unless you request non-interactive mode.
 
@@ -235,7 +257,9 @@ The existing single-document, object-root and schema feature limits apply.
 and local JSON schemas in or below the output directory. ConfigX skips
 other locations and custom remote URLs by default. It preserves an existing
 modeline on ordinary edits. Adding just the first comment leaves all other
-bytes intact, including line endings.
+bytes intact, including line endings. A headerless installation-media
+wrapper is detected by structure and skips the modeline. The inner
+installer schema would describe the wrong document root.
 
 For Ubuntu cloud-config and Ventoy templates, `#cloud-config` remains the
 first line. The second line identifies the schema for the entire document.
@@ -368,11 +392,17 @@ curl -fsSL https://raw.githubusercontent.com/canonical/subiquity/main/autoinstal
 configx generate --schema builtin://ubuntu-autoinstall --cloud-config --output autoinstall.yaml
 ```
 
+Use **F8** to open setup from anywhere in the form. A tick means a value
+is present, a dash means unset and an exclamation mark points to a section
+with issues. **F5** lists the exact issues. The checklist and advanced form
+share the same draft and undo history.
+
 1. Open **identity** with Enter. Version 1 is already set.
 2. Open **hostname**, fill it in and press Enter. Do the same for
-   **username** and **password**. Paste a precomputed password hash
-   generated separately, for example with `openssl passwd -6`. The editor
-   checks the shape of the hash and does not verify the password.
+   **username**. With **password** selected, press **F6** to enter and
+   confirm a password. ConfigX generates a salted SHA-512 crypt hash
+   internally. To supply an existing hash, press Enter and paste it.
+   ConfigX checks the shape of a pasted hash.
 3. Open **groups** and choose **Group list**. Press **a**, type a group
    name and press Enter. Repeat for more groups. The other option,
    **Append or override**, opens separate lists. Esc goes back one level.
@@ -401,9 +431,17 @@ selects the largest disk. An empty match can select any disk. Verify the match
 and [installer support for your layout](https://canonical-subiquity.readthedocs-hosted.com/en/latest/reference/autoinstall-reference.html#storage)
 before booting.
 
-For custom partitioning, choose **Manual actions** instead of **Guided layout**.
-Press **a** to add an action, **J/K** to reorder and **F5** to check for
-missing IDs, missing types or conflicting layouts. These checks do not simulate
+Press **o** on **Target disk** to start an ordered fallback list. An existing
+single rule becomes the first entry. Use **a** to add another selector and
+**J/K** to change priority. Check the target installer version before using
+ordered selectors.
+
+For custom partitioning, choose **Manual actions**. Press **a**, choose the
+action type and let ConfigX assign an ID or set your own. The form shows
+fields for the chosen action. References offer compatible earlier actions.
+The list displays the dependency chain alongside paths and filesystem types.
+Use **J/K** to reorder and **F5** to check for duplicate IDs, broken
+references, missing inputs or conflicting layouts. These checks do not simulate
 the installer. Press **e** on **storage** to replace the entire mapping with JSON.
 
 #### Configure the target network
@@ -423,6 +461,11 @@ then enter the interface name on the target machine.
   Enter the **Wi-Fi password** in the hidden prompt. For an open network,
   press **0** inside the new SSID to store an empty mapping.
 
+Advanced forms include bridges, bonds, VLANs, tunnels, VRFs, interface
+matching and renaming, authentication, MTU, DHCP overrides and routing policy.
+Readiness checks cover selected address and interface dependencies, including
+cycles. Test advanced settings against the target Netplan renderer.
+
 The YAML preview and diff mask the network. The saved file contains Wi-Fi
 passwords in plaintext. Keep it private. Editing the configuration does
 not apply it to the current machine. Existing wrapped Netplan mappings
@@ -440,17 +483,62 @@ the target before installing. Press **Esc** to revise or **s** to save.
 For built-in Ubuntu configurations, **F5**, `configx validate --ready` and
 batch generation share storage and network checks. They catch conflicting
 layouts, incomplete manual actions, malformed IP addresses, routes and DNS
-entries, and missing Wi-Fi access points. Plain `validate` remains a schema
-check. ConfigX does not simulate Curtin or verify network reachability.
-
+entries and missing Wi-Fi access points. Additional checks include unknown
+installer keys, invalid interactive screens, malformed SSH public keys,
+duplicate cloud accounts, relative file destinations and missing device
+references. Plain `validate` checks the schema and file format. Target
+flags enable readiness checks as well. ConfigX does not simulate Curtin,
+run commands from the configuration or verify network reachability.
 
 For the full Subiquity schema, generation requires an identity with
 nonblank hostname, username and a hash-shaped password, or a non-empty
 `user-data` object in place of identity. With the latter, verify login access
-yourself. These checks are specific to generation. Standalone `validate` without `--ready`
+yourself. These checks run during generation and readiness validation. Plain `validate`
 reports schema validity, which permits `version: 1` alone. The
 [minimal example](examples/autoinstall.schema.json) remains available
 for offline demonstrations.
+
+### Installation media and Ventoy
+
+Choose a trusted ISO with **F9** or pass `--iso`. The built-in reader opens
+the ISO read-only and obtains installation choices from
+`casper/install-sources.yaml`. Open **source → id** to pick an available
+source. A source missing from the selected ISO fails readiness.
+
+```sh
+configx inspect-iso /path/to/ubuntu.iso
+configx edit autoinstall.yaml --iso /path/to/ubuntu.iso
+configx validate --ready autoinstall.yaml --release 26.04 --iso /path/to/ubuntu.iso
+configx check-ventoy /path/to/mounted/Ventoy
+```
+
+`--release` accepts `24.04` or `26.04` and checks the ISO label when supplied.
+Both use the same pinned schema snapshots. This check cannot determine the
+installer revision that will run after an online refresh.
+
+`check-ventoy` reads `/ventoy/ventoy.json` and checks explicit Ubuntu images
+in `auto_install` against their cloud-config templates. Pass
+`--image /iso/custom.iso` for renamed Ubuntu images. It reports when
+`autosel` is zero. In that case select the template manually in the boot menu.
+The check does not boot the USB, expand variables or process split metadata.
+
+To prepare files in a **new staging directory**, use one of these commands.
+
+```sh
+configx export autoinstall.yaml --output ./nocloud
+configx export autoinstall.yaml --output ./ventoy --ventoy-image /iso/ubuntu.iso
+```
+
+NoCloud export creates `user-data` and `meta-data` with a fresh instance ID.
+Ventoy export creates `autoinstall.yaml` and a sample `ventoy.json` pointing
+to `/ventoy/autoinstall.yaml`. Merge the mapping into any existing Ventoy
+configuration. Keep staged files private. Neither command modifies an
+existing destination. Use `--iso` on export to check the source as well.
+
+For direct installation media, pass `--media` when generating with the built-in
+Ubuntu profile. ConfigX emits the headerless `autoinstall:` wrapper. ConfigX recognises this
+format on edit and rejects sibling keys. The launcher still defaults to
+cloud-config for Ventoy.
 
 ### NoCloud delivery
 
@@ -517,7 +605,29 @@ files. The built-in cloud-init rules also apply inside `user-data`.
 Adding a missing modeline alone leaves key order unchanged. To reorder an
 existing file, generate a separate output with `--values` and `--output`.
 
+## Coverage and verification
+
+`configx inventory` prints JSON describing the compiled forms, nested paths,
+alternatives, controls and embedded schema digests. The inventory includes
+both direct and wrapped forms, so counts include repeated branches.
+`task coverage` compares the forms against the pinned snapshots in
+`profiles/schemas.lock.json`. Run `python3 tests/coverage.py --upstream`
+to compare with the pinned revisions and Canonical main over the network.
+
+The test matrix round-trips the 32 installer keys and the 99 cloud-config
+keys, including 98 keys in target user-data. Those synthetic fixtures test
+serialization. They are unsuitable for installation. Some open mappings and
+third-party module options still use generic controls. The inventory does
+not measure hardware compatibility or successful execution of every module.
+
 ## Development
+
+Run `task check` for inventory, Go race tests, vet, terminal tests,
+delivery checks and disposable seed preparation. The delivery checks use
+the installed cloud-init validator when available. Set
+`SUBIQUITY_VALIDATOR` to an executable Canonical
+`validate-autoinstall-user-data.py` in a prepared checkout for the optional
+installer comparison. Run these checks as an ordinary user.
 
 ```sh
 go test ./...
@@ -540,7 +650,18 @@ in a temporary directory and never starts an installer. The network test
 also generates NetworkManager profiles in an isolated root when the
 Netplan generator and configure helper are installed.
 
-### Disposable Ubuntu Desktop VM test
+### Compatibility boundaries
+
+| Area | Automated evidence | Remaining checks |
+| --- | --- | --- |
+| Autoinstall | Top-level fixture matrix, guided storage, network and identity workflows | Per-installer behavior and combinations of advanced options |
+| Cloud-init | Root and nested round trips, schema comparison, first-boot status | Individual module execution, provider-specific data and external services |
+| Storage | Action chains, ordered selectors, visible disk IDs, redaction | Physical drive selection, capacity, firmware bootability and TPM support |
+| Network | Address, route and dependency checks, isolated Netplan generation | Target Wi-Fi association, reachability and advanced renderer behavior |
+| Ventoy | Static mapping and template checks on a mounted filesystem | Actual boot menu, firmware, dynamic templates and USB delivery |
+| Releases | ISO catalog and label checks for 24.04 and 26.04 | Run the VM matrix with all four image types before claiming release coverage |
+
+### Disposable Ubuntu VM tests
 
 The optional [VM test](tests/vm/desktop.py) checks the default schema comment
 and boots the ISO directly using NoCloud. It bypasses the Ventoy menu.
@@ -549,18 +670,24 @@ a random password hash and [test-only installer settings](tests/vm/desktop.yaml)
 The fixture selects a direct disk layout. **Never apply it to a physical
 machine.** The script only attaches a fresh, sparse 40 GiB virtual disk for
 writing, with read-only installation and seed media. Networking is disabled.
-It needs Python 3, PyYAML, OpenSSL and genisoimage. Booting also requires
+It needs Python 3, PyYAML, pexpect, OpenSSL and genisoimage. Booting also requires
 xorriso, qemu-img and qemu-system-x86_64.
 
 ```sh
 python3 tests/vm/desktop.py --prepare-only
 python3 tests/vm/desktop.py --iso /path/to/ubuntu-desktop-amd64.iso
+python3 tests/vm/matrix.py --inspect-only /path/to/images/*.iso
+python3 tests/vm/matrix.py --require-all /path/to/images/*.iso
 ```
 
-Use a trusted ISO containing the `ubuntu-desktop-minimal` source. The VM
+Use trusted Ubuntu Desktop or Server amd64 ISOs. The single-image runner
+selects the ISO default unless given `--source ID`. The matrix lists missing
+24.04 and 26.04 LTS images as skipped. With `--require-all`, missing targets
+fail the run. The VM
 uses four vCPUs and 4 GiB RAM. Point `TMPDIR` at a filesystem with enough
 space for the guest. The script prefers KVM, falls back to software
 emulation and defaults to a 3600-second timeout. It requires the guest's
 early command, a late check for the expected target hostname and user, and
-a clean QEMU exit with no installer error marker. It does not reboot into
-the installed system or test a login. Temporary guest files are discarded.
+a clean QEMU exit with no installer error marker. It then boots the installed disk
+alone, logs in with the disposable account over the serial console and
+waits for cloud-init. Temporary guest files are discarded.

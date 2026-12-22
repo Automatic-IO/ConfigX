@@ -18,6 +18,9 @@ import (
 )
 
 type Options struct {
+	Media                       bool    // Headerless installation-media wrapper.
+	SavedPath                   *string // Optional destination selected by Save As.
+	ISO, Release                string
 	CloudConfig                 bool
 	SchemaComment               *bool // nil adds a portable reference when available
 	envelope                    envelope
@@ -123,6 +126,13 @@ func generate(schema string, o Options, editing bool) error {
 		}
 		o.envelope.key = profile.CloudConfigKey
 	}
+	if o.Media {
+		if schema != UbuntuSource || o.CloudConfig {
+			return errors.New("--media requires the built-in Ubuntu profile without --cloud-config")
+		}
+		o.envelope.key = "autoinstall"
+		o.envelope.media = true
+	}
 	var original []byte
 	o.baseline = object{}
 	if o.Input != "" {
@@ -138,6 +148,15 @@ func generate(schema string, o Options, editing bool) error {
 		}
 		if wrapper.key != "" {
 			o.envelope = wrapper
+			if o.CloudConfig {
+				o.envelope.media = false
+			}
+			if o.Media {
+				if len(wrapper.source) > 1 {
+					return errors.New("installation media cannot include sibling cloud-init settings")
+				}
+				o.envelope.media = true
+			}
 		}
 		data = inner
 		if editing {
@@ -157,7 +176,13 @@ func generate(schema string, o Options, editing bool) error {
 	if err := o.envelope.configure(schema, s); err != nil {
 		return err
 	}
-	o.envelope.preserveHeader = original != nil && hasCloudHeader(original)
+	if err := o.envelope.target(o.ISO, o.Release); err != nil {
+		return err
+	}
+	if original != nil && !o.CloudConfig || hasCloudHeader(original) {
+		o.envelope.notes = notes(original)
+	}
+	o.envelope.preserveHeader = !o.Media && original != nil && hasCloudHeader(original)
 	hint, hintErr := schemaHint(original)
 	o.envelope.comment, err = o.outputComment(schema, auto, hint, hintErr)
 	if err != nil {
@@ -220,8 +245,16 @@ func generate(schema string, o Options, editing bool) error {
 		if err != nil {
 			return err
 		}
-		if err := edit(root, data, o); err != nil {
+		previous := o.Output
+		if err := edit(root, data, &o); err != nil {
 			return err
+		}
+		if previous != o.Output {
+			o.envelope.exclusive = true
+			original = nil
+			if o.SavedPath != nil {
+				*o.SavedPath = o.Output
+			}
 		}
 	}
 	if err := o.envelope.issues(root, data, true).err(); err != nil {
@@ -231,7 +264,7 @@ func generate(schema string, o Options, editing bool) error {
 		return nil
 	}
 	needsHeader := (o.CloudConfig || schema == CloudSource) && !hasCloudHeader(original)
-	if original != nil && !needsHeader && reflect.DeepEqual(o.baseline, data) {
+	if original != nil && !o.Media && !needsHeader && reflect.DeepEqual(o.baseline, data) {
 		if hint == o.envelope.comment {
 			return nil
 		}

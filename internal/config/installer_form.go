@@ -31,6 +31,9 @@ func installerForm(path, kind string) (*field, error) {
 		f.storage = kind == "storage"
 		f.network = kind == "network"
 		f.rawEditable = true
+		for _, branch := range f.branches {
+			mark(branch)
+		}
 		for _, c := range f.children {
 			mark(c)
 		}

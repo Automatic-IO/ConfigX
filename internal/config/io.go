@@ -89,10 +89,16 @@ func Validate(schema, input string) error {
 }
 
 func ValidateFile(schema, input string, withProfile bool) error {
+	return ValidateTarget(schema, input, withProfile, "", "")
+}
+func ValidateTarget(schema, input string, withProfile bool, iso, release string) error {
 	b, err := os.ReadFile(input)
 	if err != nil {
 		return err
 	}
+	return validateDocument(schema, input, b, withProfile, iso, release, nil)
+}
+func validateDocument(schema, input string, b []byte, withProfile bool, iso, release string, sources map[string]string) error {
 	data, err := decode(input, b)
 	if err != nil {
 		return err
@@ -111,7 +117,11 @@ func ValidateFile(schema, input string, withProfile bool) error {
 	if err := env.configure(schema, s); err != nil {
 		return err
 	}
-	return env.issues(&field{schema: s}, data, withProfile).err()
+	env.mediaSources = sources
+	if err := env.target(iso, release); err != nil {
+		return err
+	}
+	return env.issues(&field{schema: s}, data, withProfile || iso != "" || release != "").err()
 }
 
 func (e envelope) write(path string, data any, original []byte) error {
@@ -119,10 +129,13 @@ func (e envelope) write(path string, data any, original []byte) error {
 	if err != nil {
 		return errors.New("cannot encode configuration")
 	}
-	return writeConfig(path, b, original)
+	return publish(path, b, original, e.exclusive)
 }
 
 func writeConfig(path string, b, original []byte) error {
+	return publish(path, b, original, false)
+}
+func publish(path string, b, original []byte, exclusive bool) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".configx-*")
 	if err != nil {
 		return err
@@ -145,6 +158,18 @@ func writeConfig(path string, b, original []byte) error {
 		if err != nil || !bytes.Equal(original, current) {
 			return errors.New("file changed while editing, refusing to overwrite")
 		}
+	}
+	if exclusive {
+		// FAT-backed USB volumes may not support hard links.
+		dst, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		_, writeErr := dst.Write(b)
+		if err = errors.Join(writeErr, dst.Close()); err != nil {
+			os.Remove(path)
+		}
+		return err
 	}
 	return os.Rename(f.Name(), path)
 }

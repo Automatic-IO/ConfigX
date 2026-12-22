@@ -167,6 +167,11 @@ func (p page) fields() []*field {
 		return rows
 	}
 	rows := slices.Clone(p.section.visible(p.values))
+	if p.section.storage && strings.HasSuffix(p.section.path, "storage.config[]") {
+		kind, _ := p.values["type"].(string)
+		fields := strings.Fields("id type " + actionFields[kind])
+		rows = slices.DeleteFunc(rows, func(f *field) bool { _, set := p.values[f.key()]; return !set && !slices.Contains(fields, f.key()) })
+	}
 	if p.section.storage && p.section.key() == "layout" {
 		name, _ := p.values["name"].(string)
 		rows = slices.DeleteFunc(rows, func(f *field) bool {
@@ -239,6 +244,23 @@ func (f *field) alternatives() []*field {
 }
 
 func (m *editor) branchLabel(f *field, i int, sub *field) string {
+	if m.opts.envelope.cloud != nil {
+		path := strings.TrimPrefix(strings.TrimPrefix(f.path, "autoinstall."), "user-data.")
+		if labels := map[string][]string{
+			"users":     {"Single user name", "Account list", "User mapping"},
+			"users[]":   {"User name or default", "Name list", "Configure an account"},
+			"runcmd[]":  {"Program and arguments", "Shell command", "Empty entry"},
+			"bootcmd[]": {"Program and arguments", "Shell command", "Empty entry"},
+		}[path]; i < len(labels) {
+			return labels[i]
+		}
+		if strings.HasSuffix(path, "-commands[]") && sub.typ == "array" {
+			return "Program and arguments"
+		}
+		if strings.HasSuffix(path, "-commands[]") && sub.typ == "string" {
+			return "Shell command"
+		}
+	}
 	if labels := m.profile.Alternatives[f.path]; i < len(labels) {
 		return labels[i]
 	}

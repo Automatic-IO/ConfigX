@@ -113,6 +113,9 @@ func detectSchema(path string, b []byte, data object) (string, object, error) {
 	case "autoinstall.yaml", "autoinstall.yml":
 		return UbuntuSource, nil, nil
 	}
+	if ai, ok := data["autoinstall"].(object); ok && ai["version"] == 1 && len(data) == 1 {
+		return UbuntuSource, nil, nil
+	}
 	if data["version"] == 1 {
 		for _, key := range []string{"identity", "user-data", "interactive-sections", "early-commands", "late-commands", "refresh-installer"} {
 			if _, ok := data[key]; ok {
@@ -140,6 +143,9 @@ func resolveSchema(source, path string, b []byte, data object) (string, object, 
 }
 
 func (o Options) outputComment(source string, detected bool, existing string, hintErr error) (string, error) {
+	if o.Media {
+		return "", nil
+	}
 	// Preserve existing modelines on edits, including when additions are disabled.
 	if o.SchemaComment != nil && !*o.SchemaComment {
 		return existing, nil
@@ -147,6 +153,9 @@ func (o Options) outputComment(source string, detected bool, existing string, hi
 	automatic := o.SchemaComment == nil
 	if automatic && !o.CloudConfig && (existing != "" || hintErr != nil) {
 		return existing, nil
+	}
+	if o.envelope.media {
+		return "", nil
 	}
 	if o.envelope.key != "" || source == CloudSource {
 		return cloudSchemaURL, nil

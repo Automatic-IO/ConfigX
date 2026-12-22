@@ -95,9 +95,15 @@ func TestStorageCustomMatch(t *testing.T) {
 	m := storageEditor(t, object{"storage": original})
 	openRow(t, m, "layout")
 	openRow(t, m, "match")
-	if m.section.key() != "layout" || !strings.Contains(m.message, "Custom format") {
-		t.Fatal("would replace existing match list")
+	if m.section.key() != "match" || m.section.typ != "array" || len(m.rows) != 1 {
+		t.Fatal("missing ordered match editor")
 	}
+	press(m, "enter")
+	openRow(t, m, "serial")
+	if m.box.Value() != "TEST-SERIAL" {
+		t.Fatal("missing selector")
+	}
+	press(m, "esc", "esc", "esc")
 	press(m, "esc", "esc", "r")
 	if !reflect.DeepEqual(m.data["storage"], original) || strings.Contains(m.View(), "private-") {
 		t.Fatal("custom storage changed or leaked")

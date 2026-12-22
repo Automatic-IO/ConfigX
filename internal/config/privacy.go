@@ -39,6 +39,9 @@ func (m *editor) privatePreview(f *field, value any) any {
 			return out
 		}
 	case []any:
+		if f.storage && f.key() == "match" && f.typ == "object" {
+			f = orderedMatches(f)
+		}
 		if f.item != nil {
 			out := make([]any, len(v))
 			for i, x := range v {
@@ -84,7 +87,7 @@ func (m *editor) revealView(width int) string {
 }
 
 // Use the same field policy for the target summary and the YAML preview.
-func (m *editor) visibleDiskMatch(storage object) object {
+func (m *editor) visibleStorage(storage object) object {
 	parent := m.root
 	if m.opts.envelope.cloudRoot {
 		for _, child := range parent.children {
@@ -97,10 +100,14 @@ func (m *editor) visibleDiskMatch(storage object) object {
 	for _, f := range parent.children {
 		if f.key() == "storage" {
 			visible, _ := m.privatePreview(f, storage).(object)
-			layout, _ := visible["layout"].(object)
-			match, _ := layout["match"].(object)
-			return match
+			return visible
 		}
 	}
 	return nil
+}
+
+func (m *editor) visibleDiskMatch(storage object) object {
+	layout, _ := m.visibleStorage(storage)["layout"].(object)
+	match, _ := layout["match"].(object)
+	return match
 }

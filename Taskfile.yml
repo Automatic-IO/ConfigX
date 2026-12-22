@@ -23,3 +23,25 @@ tasks:
         else
           sudo install -D -m 0755 ./configx /usr/local/bin/configx
         fi
+
+  coverage:
+    desc: Check the compiled form inventory against pinned schemas
+    deps: [cli:build]
+    cmds:
+      - python3 tests/coverage.py
+
+  check:
+    desc: Run Go, schema inventory and terminal integration checks
+    deps: [coverage]
+    env:
+      AUTOINSTALL_SCHEMA: '{{.ROOT_DIR}}/profiles/ubuntu-autoinstall/subiquity.schema.json'
+    cmds:
+      - go test -race -count=1 ./...
+      - go vet ./...
+      - python3 tests/launcher.py
+      - python3 tests/workflow.py
+      - python3 tests/network.py
+      - python3 tests/delivery.py
+      - python3 tests/cloud.py
+      - python3 tests/autoinstall.py "$AUTOINSTALL_SCHEMA"
+      - python3 tests/vm/desktop.py --prepare-only

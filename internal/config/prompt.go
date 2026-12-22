@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Automatic-IO/ConfigX/profiles"
+	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/term"
@@ -19,6 +20,14 @@ type panel int
 
 const (
 	browse panel = iota
+	passwordNew
+	passwordConfirm
+	helpPanel
+	finder
+	multiline
+	isoPath
+	savePath
+	keyPath
 	input
 	options
 	search
@@ -38,6 +47,11 @@ type page struct {
 }
 
 type editor struct {
+	area                         textarea.Model
+	guide                        bool
+	paths                        []string
+	pathIndex                    int
+	firstPassword                string
 	changeColumn                 int
 	changeRows                   []string
 	changeScroll                 int
@@ -70,11 +84,11 @@ type editor struct {
 	saved, draft                  bool
 }
 
-func edit(root *field, data object, o Options) error {
+func edit(root *field, data object, o *Options) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
 		return errors.New("interactive editor needs a terminal (use --non-interactive)")
 	}
-	m := newEditor(root, data, o)
+	m := newEditor(root, data, *o)
 	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr)).Run()
 	if err != nil {
 		return err
@@ -85,6 +99,8 @@ func edit(root *field, data object, o Options) error {
 	if !m.saved {
 		return errors.New("cancelled, no file written")
 	}
+	o.Output = m.opts.Output
+	o.envelope = m.opts.envelope
 	final := maps.Clone(m.data)
 	clear(data)
 	maps.Copy(data, final)
@@ -221,6 +237,9 @@ func (f *field) accepts(v any) bool {
 
 func (m *editor) beginTyped(f *field) tea.Cmd {
 	v, exists := m.values[f.key()]
+	if _, ordered := v.([]any); ordered && f.storage && f.key() == "match" && f.typ == "object" {
+		f = orderedMatches(f)
+	}
 	m.pending = f
 	if (f.storage || f.network) && exists && !f.accepts(v) && f.complex() {
 		m.message = "Custom format · e replaces the value as JSON · d removes it"
@@ -259,8 +278,8 @@ func (m *editor) beginTyped(f *field) tea.Cmd {
 	if !f.secret {
 		if f.schema.Enum != nil {
 			m.choices = f.schema.Enum.Values
-		} else if f.typ == "string" && len(m.profile.Choices[f.path]) > 0 && !m.profile.PrivatePath(f.path) {
-			m.suggestions = m.profile.Choices[f.path]
+		} else if choices := m.suggestionsFor(f); len(choices) > 0 {
+			m.suggestions = choices
 			for _, code := range slices.Sorted(maps.Keys(m.suggestions)) {
 				m.choices = append(m.choices, code)
 			}
@@ -291,7 +310,7 @@ func (m *editor) beginTyped(f *field) tea.Cmd {
 }
 
 func (m *editor) hideInput(f *field) bool {
-	if (f.network && !f.complex()) || m.visibleField(f) {
+	if (f.network && !f.complex()) || m.visibleField(f) || m.editableDetail(f) {
 		return f.secret
 	}
 	return f.secret || m.profile.PrivatePath(f.path) || f.containsSecret()
@@ -321,7 +340,15 @@ func (m *editor) apply(f *field, v any) {
 		return
 	}
 	pos := m.cursor
-	m.set(f.key(), v)
+	if f.storage && f.key() == "type" && m.values["id"] == nil && strings.HasSuffix(m.section.path, "storage.config[]") {
+		kind, _ := v.(string)
+		values := maps.Clone(m.values)
+		values["id"] = m.suggestedID(kind)
+		values["type"] = v
+		m.commit(values)
+	} else {
+		m.set(f.key(), v)
+	}
 	m.closeInput()
 	m.cursor = max(0, min(pos+1, len(m.rows)-1))
 	if m.section.typ == "array" {
@@ -332,6 +359,7 @@ func (m *editor) apply(f *field, v any) {
 }
 
 func (m *editor) closeInput() {
+	m.firstPassword = ""
 	m.reveal = false
 	m.mode = browse
 	m.box = textinput.Model{}
@@ -362,6 +390,9 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if pinned {
 			m.changeScroll = max(0, len(m.changeRows)-m.capacity())
 		}
+		if m.mode == multiline {
+			m.resizeArea()
+		}
 		m.box.Width = m.inputWidth()
 		m.previewOffset = 0
 		m.previewColumn = 0
@@ -372,6 +403,9 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.message = ""
 		return m, m.handle(key)
 	default:
+		if m.mode == multiline {
+			return m, m.updateArea(msg)
+		}
 		if m.mode == input || m.mode == search || m.mode == newKey {
 			var cmd tea.Cmd
 			m.box, cmd = m.box.Update(msg)
@@ -383,6 +417,14 @@ func (m *editor) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 	k := key.String()
+	if m.mode == passwordNew || m.mode == passwordConfirm {
+		return m.passwordKey(key)
+	}
+	if k == "f6" && !m.previewFocus && !m.previewFull && (m.mode == input || m.mode == browse) && m.loginPassword(m.current()) {
+		m.pending = m.current()
+		m.reveal = false
+		return m.startBox(passwordNew, "", true)
+	}
 	if m.reveal {
 		m.reveal = false
 		if key.Type == tea.KeyF4 || k == "esc" {
@@ -391,6 +433,34 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 	}
 	if key.Type == tea.KeyF4 && m.canReveal() {
 		return m.revealField()
+	}
+	if m.mode >= helpPanel && m.mode <= keyPath {
+		return m.toolKey(key)
+	}
+	if !m.previewFocus && !m.previewFull {
+		if m.mode == review && k == "ctrl+a" && !m.opts.DryRun && m.opts.envelope.ubuntu != nil {
+			return m.startBox(savePath, m.opts.Output, false)
+		}
+		if m.mode == browse {
+			switch k {
+			case "f1", "?":
+				m.mode = helpPanel
+				m.scroll = 0
+				return nil
+			case "ctrl+f", "f8":
+				return m.startFinder(k == "f8")
+			case "f9":
+				if m.opts.envelope.ubuntu != nil {
+					return m.startBox(isoPath, "", false)
+				}
+			}
+		}
+		if k == "ctrl+o" && m.mode == input && (strings.HasSuffix(m.pending.path, "ssh.authorized-keys[]") || strings.HasSuffix(m.pending.path, "ssh_authorized_keys[]")) {
+			return m.startBox(keyPath, "", false)
+		}
+		if k == "f7" && (m.mode == input || m.mode == browse) {
+			return m.startArea()
+		}
 	}
 	if k == "f2" {
 		m.previewFull = !m.previewFull
@@ -528,6 +598,13 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 	case browse:
 		f := m.current()
 		switch k {
+		case "o":
+			if f != nil && f.storage && f.key() == "match" && f.typ == "object" {
+				if rule, ok := m.values[f.key()].(object); ok {
+					m.set(f.key(), []any{rule})
+				}
+				return m.beginTyped(orderedMatches(f))
+			}
 		case "b":
 			if len(m.stack) == 0 && len(m.root.branches) > 0 {
 				return m.begin(m.root)

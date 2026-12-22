@@ -38,33 +38,51 @@ const (
 	fileStep
 )
 
-var actions = []string{"Create a configuration", "Edit an existing configuration", "Validate a configuration"}
+const (
+	inspectAction = 3
+	ventoyAction  = 4
+	isoAction     = 5
+)
+
+var actions = []string{"Create a configuration", "Edit an existing configuration", "Validate a configuration", "Inspect Ubuntu ISO", "Check mounted Ventoy drive", "Create from Ubuntu ISO"}
 
 type sourceChoice struct {
 	label, schema string
-	wrap          bool
+	wrap, media   bool
 }
 
 var sources = []sourceChoice{
-	{"Ubuntu Autoinstall (cloud-config)", config.UbuntuSource, true},
-	{"Ubuntu Autoinstall (standalone)", config.UbuntuSource, false},
-	{"Cloud-init", config.CloudSource, false},
-	{"Custom schema from file or URL", "", false},
+	{"Ubuntu Autoinstall (cloud-config)", config.UbuntuSource, true, false},
+	{"Ubuntu Autoinstall (standalone)", config.UbuntuSource, false, false},
+	{"Cloud-init", config.CloudSource, false, false},
+	{"Custom schema from file or URL", "", false, false},
+	{"Ubuntu Autoinstall (installation media wrapper)", config.UbuntuSource, false, true},
 }
 
 type launcher struct {
-	step           step
-	action, source int
-	schema         string
-	box            textinput.Model
-	ready          bool
+	step                    step
+	action, source          int
+	schema, iso, completion string
+	box                     textinput.Model
+	ready                   bool
 }
 
 func (m *launcher) arguments() []string {
 	path := m.box.Value()
+	switch m.action {
+	case inspectAction:
+		return []string{"inspect-iso", "--", path}
+	case ventoyAction:
+		return []string{"check-ventoy", "--", path}
+	case isoAction:
+		return []string{"generate", "--schema", config.UbuntuSource, "--cloud-config", "--iso", m.iso, "--output", path}
+	}
 	args := []string{[]string{"generate", "edit", "validate"}[m.action], "--schema", m.schema}
 	switch m.action {
 	case 0:
+		if sources[m.source].media {
+			args = append(args, "--media")
+		}
 		if sources[m.source].wrap {
 			args = append(args, "--cloud-config")
 		}
@@ -100,7 +118,16 @@ func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.box.Width = max(5, key.Width-6)
 	case tea.KeyMsg:
+		m.completion = ""
 		switch key.String() {
+		case "tab":
+			if m.step >= schemaStep {
+				path, msg := config.CompletePath(m.box.Value())
+				m.completion = msg
+				m.box.SetValue(path)
+				m.box.CursorEnd()
+				return m, nil
+			}
 		case "ctrl+c":
 			return m, tea.Quit
 		case "esc":
@@ -110,9 +137,20 @@ func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case sourceStep:
 				m.step = actionStep
 			case schemaStep:
+				if m.action == isoAction {
+					m.step = actionStep
+					return m, nil
+				}
 				m.schema = m.box.Value()
 				m.step = sourceStep
 			case fileStep:
+				if m.action == isoAction {
+					return m, m.input(schemaStep, m.iso)
+				}
+				if m.action >= inspectAction {
+					m.step = actionStep
+					return m, nil
+				}
 				if sources[m.source].schema == "" {
 					return m, m.input(schemaStep, m.schema)
 				}
@@ -122,6 +160,12 @@ func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			switch m.step {
 			case actionStep:
+				if m.action == isoAction {
+					return m, m.input(schemaStep, m.iso)
+				}
+				if m.action >= inspectAction {
+					return m, m.input(fileStep, "")
+				}
 				m.step = sourceStep
 			case sourceStep:
 				if sources[m.source].schema == "" {
@@ -134,6 +178,10 @@ func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.input(fileStep, defaultFilename(m.schema))
 			case schemaStep:
 				if strings.TrimSpace(m.box.Value()) != "" {
+					if m.action == isoAction {
+						m.iso = m.box.Value()
+						return m, m.input(fileStep, defaultFilename(config.UbuntuSource))
+					}
 					m.schema = m.box.Value()
 					return m, m.input(fileStep, defaultFilename(m.schema))
 				}
@@ -187,11 +235,20 @@ func (m *launcher) View() string {
 		b.WriteString("\n  ↑ ↓ Move   Enter Select")
 	} else {
 		label := "Schema path or HTTP(S) URL"
-		if m.step == fileStep {
+		if m.action == isoAction && m.step == schemaStep || m.action == inspectAction {
+			label = "Ubuntu ISO file"
+		} else if m.action == ventoyAction {
+			label = "Mounted Ventoy directory"
+		} else if m.action == isoAction {
+			label = "Output file (saving replaces an existing file)"
+		} else if m.step == fileStep {
 			fmt.Fprintf(&b, "  %s\n", sources[m.source].label)
 			label = []string{"Output file (saving replaces an existing file)", "File to edit", "File to validate with profile checks"}[m.action]
 		}
-		fmt.Fprintf(&b, "  %s\n  %s\n\n  Enter Continue", label, m.box.View())
+		fmt.Fprintf(&b, "  %s\n  %s\n\n  Enter Continue   Tab Complete path", label, m.box.View())
+		if m.completion != "" {
+			fmt.Fprint(&b, "\n  "+m.completion)
+		}
 	}
 	b.WriteString("   Esc Back   Ctrl+C Quit\n")
 	return b.String()

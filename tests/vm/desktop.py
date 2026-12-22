@@ -1,5 +1,6 @@
 """Generate and exercise a disposable Ubuntu Desktop Autoinstall seed."""
 import argparse
+import json
 import os
 from pathlib import Path
 import secrets
@@ -8,20 +9,37 @@ import tempfile
 import time
 
 import yaml
+import pexpect
 
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
-def prepare(work, cli, schema):
+def prepare(work, cli, schema, source):
+    password = secrets.token_hex(24)
+    values = yaml.safe_load(Path(__file__).with_suffix(".yaml").read_text())
+    values["source"]["id"] = source
+    values["late-commands"].append("curtin in-target -- systemctl enable serial-getty@ttyS0.service")
+    # Verify a real, authenticated shell independently of PS1 and terminal colours.
+    values["late-commands"].append("""cat > /target/etc/profile.d/configx-test.sh <<'EOF'
+if [ "$(id -un)" = cbdemo ] && [ "$(tty)" = /dev/ttyS0 ]; then
+    echo CB_AUTHENTICATED
+    if cloud-init status --wait; then
+        echo CB_CLOUD_COMPLETE
+    else
+        echo CB_CLOUD_FAILED
+    fi
+fi
+EOF""")
+    (work / "values").write_text(yaml.safe_dump(values))
     password_hash = work / "hash"
     with password_hash.open("xb") as out:
-        run("openssl", "passwd", "-6", "-stdin", input=secrets.token_hex(32).encode() + b"\n",
+        run("openssl", "passwd", "-6", "-stdin", input=password.encode() + b"\n",
             stdout=out)
     config = work / "autoinstall.yaml"
     run(cli, "generate", "--schema", schema, "--non-interactive",
-        "--values", Path(__file__).with_suffix(".yaml"),
+        "--values", work / "values",
         "--set", "identity.hostname=cb-guest", "--set", "identity.username=cbdemo",
         "--secret-file", f"identity.password={password_hash}", "--output", config)
     run(cli, "validate", "--ready", "--schema", schema, config)
@@ -44,6 +62,7 @@ def prepare(work, cli, schema):
     (work / "meta-data").write_text("instance-id: cb-test-1\n")
     run("genisoimage", "-quiet", "-V", "cidata", "-J", "-r", "-o", "seed.iso",
         "user-data", "meta-data", cwd=work)
+    return password
 
 
 def milestones(work):
@@ -55,7 +74,7 @@ def milestones(work):
     return {line.strip() for line in log if line.strip().startswith(b"CB_")}
 
 
-def boot(work, iso, timeout):
+def boot(work, iso, timeout, source, password):
     if not iso.is_file():
         raise ValueError("expected a regular Ubuntu Desktop ISO file")
     run("xorriso", "-osirrox", "on", "-indev", iso,
@@ -63,8 +82,9 @@ def boot(work, iso, timeout):
         "-extract", "/casper/initrd", work / "initrd",
         "-extract", "/casper/install-sources.yaml", work / "sources")
     sources = yaml.safe_load((work / "sources").read_text())
-    if not any(item["id"] == "ubuntu-desktop-minimal" for item in sources["sources"]):
-        raise ValueError("ISO has no ubuntu-desktop-minimal source")
+    catalog = sources if isinstance(sources, list) else sources["sources"]
+    if not any(item["id"] == source for item in catalog):
+        raise ValueError("ISO lacks selected source")
     run("qemu-img", "create", "-f", "qcow2", "target.qcow2", "40G", cwd=work)
     kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
     accel = "kvm" if kvm else "tcg,thread=multi"
@@ -113,10 +133,32 @@ def boot(work, iso, timeout):
     if guest.returncode or timed_out or failed or not (early and late):
         raise SystemExit("VM timed out" if timed_out else "Installer checks incomplete or failed")
 
+    # First boot with neither installer nor seed media attached.
+    first = command[:command.index("-drive") + 2]
+    first[first.index("file:serial.log")] = "stdio"
+    print("Checking installed system login and cloud-init", flush=True)
+    child = pexpect.spawn(first[0], first[1:], cwd=str(work), encoding="utf-8",
+                          codec_errors="replace", timeout=min(timeout, 240), echo=False)
+    try:
+        child.expect("cb-guest login:")
+        child.sendline("cbdemo")
+        child.expect("Password:")
+        child.sendline(password)
+        child.expect_exact("CB_AUTHENTICATED")
+        print("Authenticated serial login passed", flush=True)
+        if child.expect_exact(["CB_CLOUD_COMPLETE", "CB_CLOUD_FAILED"]):
+            raise SystemExit("cloud-init reported an error after login")
+        print("Installed login and cloud-init passed")
+    except (pexpect.TIMEOUT, pexpect.EOF):
+        raise SystemExit("Installed login or cloud-init check failed") from None
+    finally:
+        child.close(force=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--schema", default="builtin://ubuntu-autoinstall")
+    parser.add_argument("--source", help="Source ID (defaults to the ISO default)")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--prepare-only", action="store_true")
     group.add_argument("--iso", type=Path)
@@ -125,10 +167,15 @@ def main():
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="configx-vm-") as temp:
         work = Path(temp)
-        prepare(work, Path("configx").resolve(), args.schema)
+        cli = Path("configx").resolve()
+        if args.iso:
+            media = json.loads(subprocess.check_output([cli, "inspect-iso", args.iso]))
+            if not args.source:
+                args.source = next(item["ID"] for item in media["Sources"] if item["Default"])
+        password = prepare(work, cli, args.schema, args.source or "ubuntu-desktop-minimal")
         print("Generated NoCloud seed and verified wrapper", flush=True)
         if args.iso:
-            boot(work, args.iso.resolve(), args.timeout)
+            boot(work, args.iso.resolve(), args.timeout, args.source, password)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ import (
 var files embed.FS
 
 type Profile struct {
+	Interactive                                []string
 	OutputOrder                                map[string][]string          `yaml:"outputOrder"`
 	ChoicesFile                                string                       `yaml:"choicesFile"`
 	Choices                                    map[string]map[string]string `yaml:"-"`

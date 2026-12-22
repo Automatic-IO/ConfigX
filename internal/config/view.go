@@ -78,7 +78,7 @@ func (m *editor) status(f *field, values object) string {
 	if f.network && !f.secret && m.section.network && m.mode != review {
 		return networkStatus(f, v)
 	}
-	if m.visibleField(f) {
+	if m.visibleField(f) || (m.mode != review && m.editableDetail(f)) {
 		if !f.accepts(v) {
 			return "! invalid"
 		}
@@ -174,6 +174,9 @@ func (m *editor) detail(f *field, w int) []string {
 		return []string{"Empty · press a to add"}
 	}
 	desc := f.schema.Description
+	if f.storage && f.key() == "match" {
+		desc = "Enter edits the selector. Press o to use ordered fallback rules. " + desc
+	}
 	if m.profile.Hints[f.path] != "" {
 		desc = m.profile.Hints[f.path]
 	}
@@ -233,6 +236,9 @@ func (m *editor) form(w int) string {
 	} else if m.root.schema.Title != "" {
 		title = clean(m.root.schema.Title)
 	}
+	if m.opts.envelope.label != "" {
+		title += " · " + m.opts.envelope.label
+	}
 	line(accent.Render(" CONFIGX") + "   " + title)
 	destination := clean(m.opts.Output)
 	if m.opts.DryRun {
@@ -248,10 +254,10 @@ func (m *editor) form(w int) string {
 	line(muted.Render(" " + destination))
 	line(muted.Render(strings.Repeat("─", w)))
 	foot := "↑↓ Move   Enter Open   / Find   d Remove   Ctrl+S Review/save   q Quit"
-	hint := "Esc Back   F2 YAML   F3 Diff   F5 Check   u/U Undo/Redo   Ctrl+C Cancel"
+	hint := "F1 Help   F2 YAML   F3 Diff   F5 Check   F8 Setup   u/U Undo/Redo"
 	if w < 64 {
 		foot = "↑↓ Move  Enter Edit  r Save…"
-		hint = "Esc Back  / Find  F2 YAML  F3 Diff  F5 Check"
+		hint = "F1 Help  F2 YAML  F3 Diff  F5 Check  F8 Setup"
 	}
 	if m.mode == options || m.mode == branches {
 		line(accent.Render(" "+clean(m.pending.path)) + "  ·  " + muted.Render("Type to search"))
@@ -328,6 +334,9 @@ func (m *editor) form(w int) string {
 			}
 			foot = "s " + action + "   Esc Edit   ↑↓ Scroll   Ctrl+C Cancel"
 			hint = "F3 Changes   ·   Press s to confirm."
+			if m.opts.envelope.ubuntu != nil && !m.opts.DryRun {
+				hint = "F3 Changes   Ctrl+A Save as   s Confirm"
+			}
 		}
 	} else {
 		path := "Sections"
@@ -348,6 +357,7 @@ func (m *editor) form(w int) string {
 			detailWidth = w - left - 4
 		}
 		detail := m.detail(f, detailWidth)
+		actionLabels := m.storageLabels()
 		offset := max(0, min(m.cursor-h/2, len(m.rows)-h))
 		for i := range h {
 			row := ""
@@ -364,6 +374,9 @@ func (m *editor) form(w int) string {
 				if m.section.typ == "array" {
 					idx, _ := strconv.Atoi(item.key())
 					name = fmt.Sprintf("#%d", idx+1)
+					if label := actionLabels[item.key()]; label != "" {
+						name += " " + label
+					}
 				}
 				if item.complex() {
 					name += " ›"
@@ -418,9 +431,14 @@ func (m *editor) form(w int) string {
 			line(accent.Render(" " + clean(label)))
 			foot = m.box.View()
 			hint = "Enter Apply   Esc Discard   Ctrl+C Cancel"
+			if m.mode == input && strings.HasSuffix(f.path, "authorized-keys[]") {
+				hint = "Ctrl+O Import key   Enter Apply   Esc Discard"
+			}
 			if m.canReveal() {
 				hint = "F4 Reveal   Enter Apply   Esc Discard"
-				if m.box.Value() == "" {
+				if m.loginPassword(f) {
+					hint = "F6 New password   F4 Reveal   Enter Apply hash"
+				} else if m.box.Value() == "" {
 					if _, exists := m.values[f.key()]; exists {
 						hint = "F4 Reveal saved value   Enter Keep   Esc Back"
 					}
