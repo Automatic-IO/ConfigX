@@ -269,6 +269,13 @@ func (m *editor) form(w int) string {
 		foot = "↑↓ Move  Enter Edit  r Save…"
 		hint = "F1 Help  F2 YAML  F3 Diff  F5 Check  F8 Setup"
 	}
+	if w < 45 {
+		foot = "Enter Edit  r Review  / Find"
+		hint = "F1 Help F2 YAML F3 Diff F5 Check"
+	}
+	if m.suspended != nil {
+		hint = "F8 Template inputs  F3 Diff  F5 Check"
+	}
 	if m.mode == options || m.mode == branches {
 		line(accent.Render(" "+clean(m.pending.path)) + "  ·  " + muted.Render("Type to search"))
 		matches := m.matches()
@@ -331,10 +338,20 @@ func (m *editor) form(w int) string {
 				hint = "Separate file · not ready for use"
 			}
 		} else {
-			if m.profile.WarningUnless != "" && m.data[m.profile.WarningUnless] == nil {
+			doc := m.data
+			if m.opts.envelope.key != "" {
+				doc = m.opts.envelope.document(m.data, false)
+			}
+			if err := unresolved(doc, ""); err != nil {
+				line(warning.Render(" Deployment blocked · " + err.Error()))
+			} else if m.profile.WarningUnless != "" && m.data[m.profile.WarningUnless] == nil {
 				line(warning.Render(" " + m.profile.Warning))
 			} else {
-				line(accent.Render(" Schema checks passed"))
+				status := " Schema checks passed"
+				if m.installer() != nil {
+					status += " · Profile passed"
+				}
+				line(accent.Render(status + " · No unresolved inputs"))
 			}
 			action := "Save"
 			if m.opts.DryRun {
@@ -349,7 +366,7 @@ func (m *editor) form(w int) string {
 			foot = "s " + action + "   Esc Edit   ↑↓ Scroll   Ctrl+C Cancel"
 			hint = "F3 Changes   ·   Press s to confirm."
 			if m.template != nil {
-				hint = "Ctrl+A Save as   s Confirm"
+				hint = "F3 Changes   Ctrl+A Save as   s Confirm"
 			} else if (m.opts.envelope.ubuntu != nil || m.opts.envelope.exclusive) && !m.opts.DryRun {
 				hint = "F3 Changes   Ctrl+A Save as   s Confirm"
 			}
@@ -491,6 +508,13 @@ func (m *editor) form(w int) string {
 		}
 	}
 	line(muted.Render(strings.Repeat("─", w)))
+	if m.mode == review && w < 54 && len(m.problems()) == 0 {
+		foot = strings.Split(foot, "   Esc")[0] + "   Esc Edit"
+		hint = "F3 Changes  ↑↓ Scroll"
+		if !m.opts.DryRun && (m.opts.envelope.ubuntu != nil || m.opts.envelope.exclusive) {
+			hint += "  Ctrl+A Save as"
+		}
+	}
 	line(" " + foot)
 	if m.message != "" {
 		line(warning.Render(" " + clean(m.message)))

@@ -10,6 +10,19 @@ private: [user-data, network, storage, proxy, early-commands, late-commands, err
 # Show declared settings only. Keep credentials, connection details,
 # recovery locations, arbitrary options and extensions private.
 visible:
+  - user-data.hostname
+  - user-data.fqdn
+  - user-data.locale
+  - user-data.timezone
+  - user-data.keyboard.layout
+  - user-data.keyboard.variant
+  - user-data.keyboard.model
+  - user-data.package_update
+  - user-data.package_upgrade
+  - user-data.ssh_pwauth
+  - user-data.preserve_hostname
+  - user-data.manage_etc_hosts
+  - user-data.disable_root
   - network.version
   - network.renderer
   - network.network.version

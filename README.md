@@ -37,7 +37,7 @@ command line share the same operations.
 | `validate` | `config`, `template`, `ventoy` | `configx validate config host.yaml --ready` |
 | `inspect` | `config`, `template`, `profile`, `schema`, `iso`, `ventoy` | `configx inspect profile ubuntu-autoinstall --filter storage.layout` |
 | `list` | `profiles`, `schemas`, `templates` | `configx list templates examples` |
-| `export` | `config`, `template`, `nocloud`, `ventoy` | `configx export nocloud host.yaml -o seed` |
+| `export` | `config`, `template`, `env`, `nocloud`, `ventoy` | `configx export nocloud host.yaml -o seed` |
 
 Use `-p` for a built-in profile, `-s` for an explicit schema, `-t` for a
 template and `-o` for a destination. Use `--from FILE` to start with an
@@ -54,6 +54,10 @@ names. `inspect template` also lists the inputs without printing their
 values. `export config` and `export template` copy checked bytes to a
 destination file. When copying a template with a relative schema reference,
 keep the referenced schema at the same relative location.
+
+In a terminal, `configx export ventoy host.yaml` prompts for the ISO path
+and staging directory. Supply either option to skip that prompt. Scripts
+without a terminal must provide both values.
 
 ### Saving files
 
@@ -157,7 +161,9 @@ empty replacement and keeps the saved text hidden. Esc cancels the replacement.
 Tab completes paths when choosing an ISO, a public key or a new destination.
 
 The preview masks sensitive fields, profile-private sections and values
-without an identifiable schema. It shows the last applied edit, so press
+without an identifiable schema. Selected nested `user-data` settings such
+as hostname, locale, keyboard layout and timezone remain visible. Use
+`--sensitive user-data.hostname` to hide the target hostname. The preview shows the last applied edit, so press
 Enter before inspecting a pending answer. Redaction leaves the output
 file unchanged. Keep secrets out of unmarked fields and property names.
 
@@ -205,7 +211,7 @@ section. Array indexes in diagnostics start at zero. For an ambiguous
 alternative, select the branch yourself. Press **d** to remove an unknown
 property from a closed object.
 
-Press **F3** to see additions, removals and changed values. Private values
+Press **F3** to see counts and individual entries for additions (+), removals (−) and modifications (~). Private values
 stay hidden even when only a secret changed. Use the left and right arrows
 to pan long lines. The comparison covers values and ignores formatting.
 For generation without an input file, all configured values appear as
@@ -266,14 +272,32 @@ hash. Files and environment inputs for that field must supply a hash.
 Use **F9** to load another environment file while keeping manual answers.
 **F5** checks the result, **F8** switches to the full editor after all
 questions are answered and **Ctrl+S** opens review. Press **s** to save.
+Press **F8** again in the full editor to return to the answers. Edits to
+fixed fields are kept and changed answers become manual inputs. If a
+repeated variable has conflicting values or an interpolated field changes,
+undo the conflicting edit with **u** or finish in the full editor. Returning
+to the answers starts a new undo history. Use **F3** in review to compare
+the rendered values with the template.
 Filling a template always writes a new file. By default `host.template.yaml`
 produces `host.yaml`, and `host.yaml` as a template input produces
 `host.rendered.yaml`. Use `-o` to choose another destination.
 
+### Generate an environment example
+
+`configx create template` also creates `.env.example` beside the new
+template if absent. Pass `--env-example=false` to skip this step.
+For existing templates or those created with **F10**, run
+`configx export env host.template.yaml`. Use `-o FILE` for another destination. ConfigX writes
+one commented assignment per input, without values, defaults or credentials.
+It leaves existing files untouched. Copy the example to `.env` and uncomment
+the assignments you want to supply. Template filling reports unused file
+entries by name and lists missing inputs. Use `-q` to silence batch warnings.
+
 ### Edit and validate a template
 
 `configx edit template host.template.yaml` opens existing expressions and
-fixed scalar values. Press **Enter** to change a value or its placeholder,
+fixed scalar values. A credential placeholder such as `${LOGIN_HASH}`
+is visible by name. Its resolved value stays masked. Press **Enter** to change a value or its placeholder,
 **F5** to check and **Ctrl+S** to save. Use `-o new.template.yaml` for a copy.
 `configx validate template host.template.yaml` checks declarations, defaults
 and fixed fields without loading answers. Constraints that depend on answers

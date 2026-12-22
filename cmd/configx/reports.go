@@ -57,6 +57,9 @@ func (out *output) validation(use string, tpl bool) *cobra.Command {
 			check = "Schema and profile checks passed"
 		}
 		if err := config.ValidateTarget(schema, args[0], ready, o.ISO, o.Release); err != nil {
+			if !errors.Is(err, config.ErrSchemaRequired) && !errors.Is(err, os.ErrNotExist) && !strings.Contains(err.Error(), "unresolved placeholder") {
+				return fmt.Errorf("%s: %w\nOpen the file with configx edit config FILE and press F5 to locate issues.", safe(args[0]), err)
+			}
 			return fmt.Errorf("%s: %w", safe(args[0]), err)
 		}
 		if o.ISO != "" {
@@ -102,6 +105,12 @@ func (out *output) exportCommand(use, kind string) *cobra.Command {
 		}
 		if err := required(cmd, args); err != nil {
 			return err
+		}
+		if terminal() && (dir == "" || kind == "ventoy" && image == "") {
+			m := newLauncher(cmd)
+			m.box.SetValue(args[0])
+			m.advance()
+			return runLauncher(cmd, m)
 		}
 		if dir == "" {
 			return errors.New("choose a destination with --output PATH")
@@ -327,11 +336,43 @@ func (out *output) discovery(inspect, list *cobra.Command) {
 				files = append(files, filepath.Join(dir, e.Name()))
 			}
 		}
-		lines := []string{fmt.Sprintf("%d local templates", len(files))}
+		label := "local templates"
+		if len(files) == 1 {
+			label = "local template"
+		}
+		lines := []string{fmt.Sprintf("%d %s", len(files), label)}
 		for _, name := range files {
 			lines = append(lines, safe(name))
 		}
 		return out.report(c, files, lines...)
 	}
 	list.AddCommand(templates)
+}
+
+func (out *output) envExample() *cobra.Command {
+	c := &cobra.Command{Use: "env FILE", Short: "Generate a value-free .env.example beside a template"}
+	s := source(c)
+	dest := c.Flags().StringP("output", "o", "", "New example file (default .env.example next to the template)")
+	example(c, "export env host.template.yaml")
+	c.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return ask(cmd)
+		}
+		if err := required(cmd, args); err != nil {
+			return err
+		}
+		schema, err := s.resolve()
+		if err != nil {
+			return err
+		}
+		path := *dest
+		if path == "" {
+			path = filepath.Join(filepath.Dir(args[0]), ".env.example")
+		}
+		if err = config.ExportEnvExample(schema, args[0], path); err != nil {
+			return err
+		}
+		return out.report(cmd, map[string]string{"output": path}, "Wrote "+safe(path), "Copy to .env and uncomment the variables you want to set.")
+	}
+	return c
 }

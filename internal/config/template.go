@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ type TemplateOptions struct {
 
 func Template(schema, path string, t TemplateOptions, o Options) error {
 	if len(t.Variables) > 0 && !t.Create {
-		return errors.New("--var requires --create")
+		return errors.New("--var requires create template")
 	}
 	o.Input, o.template = path, &t
 	if t.Edit && o.Output == "" {
@@ -99,6 +100,7 @@ type templateSlot struct {
 type templateForm struct {
 	editing  bool
 	sources  map[string]string
+	unused   []string
 	create   bool
 	original *editor
 	slots    []*templateSlot
@@ -171,10 +173,14 @@ func (t *templateForm) check() error {
 			used[name] = f
 		}
 	} else {
+		var missing []string
 		for _, f := range t.rows {
 			if _, ok := t.answers[f.key()]; !ok {
-				return fmt.Errorf("%s: missing template input", f.key())
+				missing = append(missing, f.key())
 			}
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf("%s: missing template inputs · supply --set or --secret-file, or fill .env", strings.Join(missing, ", "))
 		}
 	}
 	return nil
@@ -390,6 +396,16 @@ func (t *templateForm) bind(o Options) error {
 			answers[name] = value
 		}
 	}
+	t.unused = nil
+	for name := range o.envValues {
+		if t.variables[name] == nil {
+			t.unused = append(t.unused, name)
+		}
+	}
+	slices.Sort(t.unused)
+	if o.Batch && len(t.unused) > 0 && o.UnusedEnv != nil {
+		o.UnusedEnv(t.unused)
+	}
 	t.sources = sources
 	clear(t.answers)
 	maps.Copy(t.answers, answers)
@@ -398,7 +414,7 @@ func (t *templateForm) bind(o Options) error {
 
 func (m *editor) startTemplate(opt TemplateOptions) error {
 	if len(m.opts.envelope.source) > 1 {
-		return errors.New("open the complete cloud document with template --create")
+		return errors.New("open the complete cloud document with configx create template --from FILE")
 	}
 	old := *m
 	t := &templateForm{editing: opt.Edit, create: opt.Create || opt.Edit, original: &old, variables: map[string]*field{}, answers: object{}, edited: map[string]bool{}, defaults: map[string]string{}}
@@ -441,6 +457,9 @@ func (m *editor) startTemplate(opt TemplateOptions) error {
 	m.page = page{section: m.root, rows: t.rows, values: t.answers}
 	m.mode = browse
 	m.focusUnanswered()
+	if len(t.unused) > 0 {
+		m.message = "Unused .env entries: " + strings.Join(t.unused, ", ")
+	}
 	t.render()
 	m.invalidate()
 	return nil
@@ -473,4 +492,66 @@ func (t *templateForm) suggest(f *field) string {
 		name = base + "_" + index(i)
 	}
 	return name
+}
+
+// Rebind slots to a copy of the full editor's current document. Commit the
+// switch only when every binding still has an unambiguous representation.
+func (m *editor) resumeTemplate() error {
+	t := m.suspended
+	next := *m
+	if err := next.startTemplate(TemplateOptions{Edit: true}); err != nil {
+		return err
+	}
+	fields := map[string]*templateSlot{}
+	for _, slot := range next.template.slots {
+		fields[slot.path] = slot
+	}
+	answers := maps.Clone(t.answers)
+	changed := map[string]bool{}
+	conflict := func(path string) error {
+		return fmt.Errorf("%s changed · undo with u or finish in full editor", clean(path))
+	}
+	for _, old := range t.slots {
+		now := fields[old.path]
+		if now == nil || now.field.secret != old.field.secret || now.field.typ != old.field.typ {
+			return conflict(old.path)
+		}
+		if len(old.parts) == 1 && old.parts[0].name != "" {
+			name := old.parts[0].name
+			if !reflect.DeepEqual(now.value, t.answers[name]) {
+				answers[name] = now.value
+				changed[name] = true
+			}
+		}
+	}
+	// Repeated variables and interpolations must agree with the new answers.
+	trial := *t
+	trial.answers = answers
+	trial.slots = nil
+	for _, old := range t.slots {
+		slot := *old
+		slot.set = func(v any) { slot.value = v }
+		trial.slots = append(trial.slots, &slot)
+	}
+	trial.render()
+	for _, s := range trial.slots {
+		if !reflect.DeepEqual(s.value, fields[s.path].value) {
+			return conflict(s.path)
+		}
+	}
+	for _, s := range t.slots {
+		s.set = fields[s.path].set
+	}
+	for name := range changed {
+		t.sources[name] = "Manual"
+		t.edited[name] = true
+	}
+	t.answers = answers
+	m.data = next.data
+	m.undo, m.redo, m.stack = nil, nil, nil
+	m.template, m.suspended = t, nil
+	m.page = page{section: m.root, rows: t.rows, values: t.answers}
+	m.invalidate()
+	m.message = "Template answers restored · full editor changes kept"
+	return nil
 }

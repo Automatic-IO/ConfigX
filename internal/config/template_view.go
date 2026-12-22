@@ -45,6 +45,9 @@ func (m *editor) templateKey(key tea.KeyMsg) (bool, tea.Cmd) {
 			m.closeInput()
 			m.focusUnanswered()
 			m.message = "Loaded environment file · manual answers preserved"
+			if len(t.unused) > 0 {
+				m.message = "Unused .env entries: " + strings.Join(t.unused, ", ")
+			}
 			return true, nil
 		}
 		var cmd tea.Cmd
@@ -73,7 +76,7 @@ func (m *editor) templateKey(key tea.KeyMsg) (bool, tea.Cmd) {
 				return true, nil
 			}
 			return true, m.startBox(savePath, m.opts.Output, false)
-		case "esc", "s", "up", "down", "j", "k":
+		case "esc", "s", "up", "down", "j", "k", "f3":
 			return false, nil
 		default:
 			return true, nil
@@ -110,6 +113,9 @@ func (m *editor) templateKey(key tea.KeyMsg) (bool, tea.Cmd) {
 		}
 		return true, nil
 	}
+	if m.mode == changes {
+		return false, nil
+	}
 	if m.mode != browse {
 		switch k {
 		case "f1", "f3", "f5", "f7", "f8", "f9", "f10", "ctrl+f", "ctrl+o":
@@ -138,7 +144,7 @@ func (m *editor) templateKey(key tea.KeyMsg) (bool, tea.Cmd) {
 			m.pending = f
 			val := fmt.Sprint(t.answers[f.key()])
 			hidden := m.hideInput(f)
-			if hidden {
+			if hidden && !bareVariable(val) {
 				val = ""
 			}
 			return true, m.startBox(input, val, hidden)
@@ -180,6 +186,7 @@ func (m *editor) templateKey(key tea.KeyMsg) (bool, tea.Cmd) {
 			return true, tea.Quit
 		}
 		if err := t.check(); err != nil {
+			m.focusUnanswered()
 			m.message = err.Error()
 			return true, nil
 		}
@@ -191,9 +198,10 @@ func (m *editor) templateKey(key tea.KeyMsg) (bool, tea.Cmd) {
 			return true, m.startBox(savePath, m.opts.Output, false)
 		}
 		if k == "f8" {
+			m.suspended = t
 			m.template = nil
 			m.open(m.root, m.data)
-			m.message = "Full editor · changes now apply to the generated configuration"
+			m.message = "Full editor · F8 returns to template inputs"
 			return true, nil
 		}
 		if list := m.problems(); len(list) > 0 {
@@ -227,6 +235,18 @@ func (m *editor) templateView(w int) string {
 	}
 	var lines []string
 	line := func(text string) { lines = append(lines, ansi.Truncate(text, w, "…")) }
+	if w < 60 {
+		if t.editing {
+			foot = "Enter Edit   F5 Check   Ctrl+S Save"
+			hint = "Esc Cancel · ${NAME} or fixed value"
+		} else if t.create {
+			foot = "Space Toggle  Enter Rename  Ctrl+S Save"
+			hint = "Esc Back · Check secrets before sharing"
+		} else {
+			foot = "Enter Edit  F5 Check  Ctrl+S Review"
+			hint = "F8 Full  F9 Env  F2 YAML  Esc Cancel"
+		}
+	}
 	line(accent.Render(" CONFIGX   " + title))
 	destination := clean(m.opts.Output)
 	if !t.create && m.opts.EnvFile != "" {
@@ -247,7 +267,7 @@ func (m *editor) templateView(w int) string {
 		status := "required"
 		if t.editing {
 			status = clean(fmt.Sprint(v))
-			if m.hideInput(f) {
+			if m.hideInput(f) && !bareVariable(fmt.Sprint(v)) {
 				status = masked
 			}
 		} else if t.create {
@@ -280,6 +300,9 @@ func (m *editor) templateView(w int) string {
 		label := " " + clean(f.key())
 		if t.editing {
 			label = " Expression or fixed " + f.typ
+			if f.secret {
+				label = " Placeholder only · ${NAME}"
+			}
 		} else if t.create {
 			label = " Variable name"
 		} else if m.hideInput(f) {
@@ -287,13 +310,18 @@ func (m *editor) templateView(w int) string {
 		}
 		line(accent.Render(label))
 		foot = m.box.View()
+		if t.editing && m.hideInput(f) && bareVariable(m.box.Value()) {
+			foot = "> " + m.box.Value()
+		}
 		hint = "Enter Apply   Esc Cancel"
 	} else {
 		desc := f.schema.Description
 		if s := m.profile.Hints[f.path]; s != "" {
 			desc = s
 		}
-		if m.loginPassword(f) && !t.create {
+		if t.editing && f.secret {
+			desc = "Enter to rename the credential placeholder"
+		} else if m.loginPassword(f) && !t.create {
 			desc = "Enter New password · → Paste hash"
 		}
 		line(muted.Render(" " + clean(f.path+" · "+desc)))
@@ -306,6 +334,11 @@ func (m *editor) templateView(w int) string {
 		line(muted.Render(" " + hint))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func bareVariable(s string) bool {
+	name, ok := strings.CutPrefix(s, "${")
+	return ok && strings.HasSuffix(name, "}") && variableName.MatchString(strings.TrimSuffix(name, "}"))
 }
 
 func templateExpression(f *field, text string) (any, error) {

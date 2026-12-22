@@ -135,7 +135,20 @@ func (m *editor) changeKey(k string) {
 func (m *editor) changeView() string {
 	w := max(20, m.width-2)
 	h := m.capacity()
-	lines := []string{accent.Render(fmt.Sprintf(" CHANGES · %d", len(m.changeRows))), muted.Render(strings.Repeat("─", w))}
+	added, removed := 0, 0
+	for _, r := range m.changeRows {
+		if strings.HasPrefix(r, "+ ") {
+			added++
+		} else if strings.HasPrefix(r, "− ") {
+			removed++
+		}
+	}
+	modified := len(m.changeRows) - added - removed
+	title := fmt.Sprintf(" CHANGES · +%d added   ~%d modified   −%d removed", added, modified, removed)
+	if ansi.StringWidth(title) > w {
+		title = fmt.Sprintf(" CHANGES +%d ~%d −%d", added, modified, removed)
+	}
+	lines := []string{accent.Render(ansi.Truncate(title, w, "…")), muted.Render(strings.Repeat("─", w))}
 	start := min(m.changeScroll, max(0, len(m.changeRows)-h))
 	if len(m.changeRows) == 0 {
 		lines = append(lines, " No value changes")

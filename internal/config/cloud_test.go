@@ -73,12 +73,14 @@ func TestNestedCloudEditor(t *testing.T) {
 	m := newEditor(root, object{"version": 1}, o)
 	openRow(t, m, "user-data")
 	openRow(t, m, "hostname")
-	press(m, "private-host", "enter", "esc", "r")
-	if len(m.problems()) != 0 || m.data["user-data"].(object)["hostname"] != "private-host" {
+	press(m, "target-host", "enter", "esc", "r")
+	if len(m.problems()) != 0 || m.data["user-data"].(object)["hostname"] != "target-host" {
 		t.Fatal("target edit failed", m.problems())
 	}
-	if strings.Contains(m.View()+strings.Join(m.previewLines(), "\n")+strings.Join(m.diff(), "\n"), "private-host") {
-		t.Fatal("target data visible")
+	for _, view := range []string{strings.Join(m.reviewRows(), ""), strings.Join(m.previewLines(), ""), strings.Join(m.diff(), "")} {
+		if !strings.Contains(view, "target-host") {
+			t.Fatal("missing nested hostname")
+		}
 	}
 }
 
@@ -127,12 +129,19 @@ func TestCloudInstallerEditor(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 	for _, view := range []string{strings.Join(m.previewLines(), "\n"), strings.Join(m.diff(), "\n")} {
-		if !strings.Contains(view, "en_US.UTF-8") || strings.Contains(view, "inner") {
-			t.Fatal("installer locale should be visible and target user-data private")
+		if !strings.Contains(view, "en_US.UTF-8") || !strings.Contains(view, "inner") {
+			t.Fatal("installer locale and nested hostname should be visible")
 		}
 	}
-	if strings.Contains(m.View(), "inner") || !profileFor(form).PrivatePath("autoinstall.locale") {
-		t.Fatal("nested data exposed or shared cloud profile modified")
+	if !profileFor(form).PrivatePath("autoinstall.locale") {
+		t.Fatal("shared cloud profile modified")
+	}
+	m.data["autoinstall"].(object)["user-data"].(object)["password"] = "private-password"
+	m.invalidate()
+	for _, view := range []string{strings.Join(m.reviewRows(), ""), strings.Join(m.previewLines(), ""), strings.Join(m.diff(), "")} {
+		if strings.Contains(view, "private-password") {
+			t.Fatal("nested password exposed")
+		}
 	}
 }
 

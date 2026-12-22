@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -17,6 +18,14 @@ func main() {
 	cmd, err := root.ExecuteC()
 	if err == nil {
 		return
+	}
+	if errors.Is(err, config.ErrCancelled) {
+		if jsonMode, _ := cmd.Flags().GetBool("json"); jsonMode {
+			json.NewEncoder(os.Stderr).Encode(map[string]any{"cancelled": true, "written": false})
+		} else {
+			fmt.Fprintln(os.Stderr, "Cancelled. No file written.")
+		}
+		os.Exit(1)
 	}
 	var draft *config.DraftSaved
 	if errors.As(err, &draft) {
@@ -128,6 +137,7 @@ func command() *cobra.Command {
 	for _, name := range []string{"config", "template", "nocloud", "ventoy"} {
 		export.AddCommand(out.exportCommand(name+" FILE", name))
 	}
+	export.AddCommand(out.envExample())
 	out.discovery(inspect, list)
 	for _, c := range []*cobra.Command{create, edit, validate, inspect, list, export} {
 		var examples []string
@@ -245,6 +255,11 @@ func (out *output) createConfig() *cobra.Command {
 		}
 		o.Batch = *batch || o.DryRun && !terminal()
 		if *tpl != "" {
+			if !out.quiet {
+				o.UnusedEnv = func(names []string) {
+					fmt.Fprintln(cmd.ErrOrStderr(), "Unused environment file entries:", strings.Join(names, ", "))
+				}
+			}
 			err = config.Template(schema, *tpl, config.TemplateOptions{}, o)
 			return out.saved(c, o, err)
 		}
@@ -290,6 +305,7 @@ func (out *output) templates() *cobra.Command {
 	f := c.Flags()
 	f.StringArrayVar(&t.Variables, "var", nil, "Turn a field into a variable with path=NAME (repeatable)")
 	f.BoolVar(&o.Batch, "non-interactive", false, "Use --var without opening the editor")
+	envExample := f.Bool("env-example", true, "Create .env.example beside the template if absent")
 	var path string
 	t.Create = true
 	f.StringVar(&path, "from", "", "Configuration to turn into a template")
@@ -306,7 +322,19 @@ func (out *output) templates() *cobra.Command {
 			return err
 		}
 		err = config.Template(schema, path, t, o)
-		return out.saved(c, o, err)
+		if err != nil || !*envExample {
+			return out.saved(c, o, err)
+		}
+		examplePath := filepath.Join(filepath.Dir(o.Output), ".env.example")
+		err = config.ExportEnvExample(schema, o.Output, examplePath)
+		result := map[string]any{"output": o.Output, "env_example": examplePath, "env_example_created": err == nil}
+		message := "Wrote " + safe(examplePath)
+		if errors.Is(err, os.ErrExist) {
+			message = "Kept existing " + safe(examplePath)
+		} else if err != nil {
+			return fmt.Errorf("wrote %s but could not generate %s: %w", safe(o.Output), safe(examplePath), err)
+		}
+		return out.report(c, result, "Wrote "+safe(o.Output), message)
 	}
 	return c
 }

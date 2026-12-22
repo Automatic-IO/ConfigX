@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -22,6 +23,7 @@ type Options struct {
 	Exclusive                   bool
 	snapshot                    []byte
 	EnvFile                     string
+	UnusedEnv                   func([]string)
 	NoEnvFile                   bool
 	envValues                   map[string]string
 	template                    *TemplateOptions
@@ -220,7 +222,12 @@ func generate(schema string, o Options, editing bool) error {
 		return err
 	}
 	o.envelope.setOrder(profile)
+	var nestedSensitive []string
 	for _, path := range o.Sensitive {
+		if (schema == UbuntuSource && strings.HasPrefix(path, "user-data.")) || (schema == CloudSource && strings.HasPrefix(path, "autoinstall.user-data.")) {
+			nestedSensitive = append(nestedSensitive, path)
+			continue
+		}
 		f := known[path]
 		if f == nil || f.typ != "string" {
 			return fmt.Errorf("%s: expected a declared string field", path)
@@ -253,7 +260,7 @@ func generate(schema string, o Options, editing bool) error {
 	// require either explicit batch mode or confirmation in the editor.
 	headlessCheck := o.DryRun && o.Missing && !term.IsTerminal(int(os.Stdin.Fd()))
 	interactive := !o.Batch && !headlessCheck
-	if interactive || o.template != nil {
+	if interactive || o.template != nil || len(nestedSensitive) > 0 {
 		switch schema {
 		case UbuntuSource:
 			err = addUbuntuFields(root)
@@ -263,6 +270,21 @@ func generate(schema string, o Options, editing bool) error {
 		if err != nil {
 			return err
 		}
+	}
+	// Nested cloud fields only exist after the installer form is expanded.
+	for _, path := range nestedSensitive {
+		f := root
+		for _, name := range strings.Split(path, ".") {
+			idx := slices.IndexFunc(f.children, func(child *field) bool { return child.key() == name })
+			if idx < 0 {
+				return fmt.Errorf("%s: expected a declared string field", path)
+			}
+			f = f.children[idx]
+		}
+		if f.typ != "string" || f.fallback != nil {
+			return fmt.Errorf("%s: expected a declared string field without a default", path)
+		}
+		f.secret = true
 	}
 	if o.template != nil && o.template.inspect != nil {
 		info := o.template.inspect

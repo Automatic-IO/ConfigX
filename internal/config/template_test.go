@@ -221,3 +221,89 @@ func TestTemplateLocalEnvIsolation(t *testing.T) {
 		t.Fatal("expected adjacent file only and no stale schema reference")
 	}
 }
+
+func TestResumeTemplateAnswers(t *testing.T) {
+	m := ubuntuEditor(t, object{"version": 1, "identity": object{"hostname": "${HOST:-demo}", "username": "worker", "password": "${HASH}"}})
+	m.opts.envValues = map[string]string{"HASH": "$6$salt$synthetic", "UNUSED": "invisible"}
+	if err := m.startTemplate(TemplateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.View(), "UNUSED") || strings.Contains(m.View(), "invisible") {
+		t.Fatal("unused key handling")
+	}
+	press(m, "f8")
+	m.data["locale"] = "fr_FR.UTF-8"
+	m.data["identity"].(object)["hostname"] = "changed"
+	press(m, "f8")
+	if m.template == nil || m.template.answers["HOST"] != "changed" || m.template.sources["HOST"] != "Manual" || m.template.sources["HASH"] != "Env file" {
+		t.Fatal(m.message)
+	}
+	selectRow(t, m, "HOST")
+	press(m, "enter")
+	m.box.SetValue("another")
+	press(m, "enter")
+	if m.data["locale"] != "fr_FR.UTF-8" || m.data["identity"].(object)["hostname"] != "another" {
+		t.Fatal("edits lost")
+	}
+	press(m, "ctrl+s", "f3")
+	if m.mode != changes || strings.Contains(m.View(), "synthetic") {
+		t.Fatal("template diff")
+	}
+	press(m, "esc", "esc", "f8", "f8")
+	if m.template == nil || m.template.answers["HOST"] != "another" {
+		t.Fatal("repeated switch")
+	}
+}
+
+func TestTemplateSwitchConflict(t *testing.T) {
+	m := ubuntuEditor(t, object{"version": 1, "identity": object{"hostname": "${NAME:-demo}", "username": "${NAME:-demo}"}})
+	if err := m.startTemplate(TemplateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "f8")
+	m.data["identity"].(object)["hostname"] = "changed"
+	press(m, "f8")
+	if m.template != nil || !strings.Contains(m.message, "undo") || m.data["identity"].(object)["hostname"] != "changed" {
+		t.Fatal("conflict lost")
+	}
+}
+func TestTemplateSecretExpressionAndNestedPrivacy(t *testing.T) {
+	m := ubuntuEditor(t, object{"version": 1, "identity": object{"password": "${LOGIN_HASH}"}, "user-data": object{"hostname": "labhost", "timezone": "Europe/Rome", "password": "synthetic-private", "users": []any{object{"name": "synthetic-user"}}}})
+	for _, text := range []string{strings.Join(m.previewLines(), ""), strings.Join(m.diff(), ""), strings.Join(m.reviewRows(), "")} {
+		if strings.Contains(text, "synthetic") || !strings.Contains(text, "labhost") || !strings.Contains(text, "Europe/Rome") {
+			t.Fatalf("nested privacy: %s", text)
+		}
+	}
+	if err := m.startTemplate(TemplateOptions{Edit: true}); err != nil {
+		t.Fatal(err)
+	}
+	selectRow(t, m, "identity.password")
+	if !strings.Contains(m.View(), "${LOGIN_HASH}") || strings.Contains(m.View(), "synthetic-private") {
+		t.Fatal("credential expression", m.View())
+	}
+	press(m, "enter")
+	m.box.SetValue("unsafe-raw-password")
+	if strings.Contains(m.View(), "unsafe-raw-password") {
+		t.Fatal("raw input shown")
+	}
+}
+
+func TestEnvironmentExampleAndUnusedNames(t *testing.T) {
+	dir := t.TempDir()
+	schema := templateFile(t, dir, "app.json", `{"type":"object","properties":{"name":{"type":"string"},"password":{"type":"string","writeOnly":true},"token":{"type":"string"},"tag":{"type":"string"}}}`)
+	path := templateFile(t, dir, "app.template.yaml", "name: ${NAME:-private-default}\ntag: ${NAME}\npassword: ${PASSWORD}\ntoken: ${TOKEN}\n")
+	out := filepath.Join(dir, ".env.example")
+	templateFile(t, dir, ".env", "STALE=private-stale\n")
+	if err := ExportEnvExample(schema, path, out); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil || strings.Contains(string(b), "private-") || strings.Count(string(b), "# NAME=") != 1 || !strings.Contains(string(b), "# PASSWORD=") {
+		t.Fatal("example content")
+	}
+	var unused []string
+	err = Template(schema, path, TemplateOptions{}, Options{Batch: true, DryRun: true, UnusedEnv: func(names []string) { unused = names }})
+	if err == nil || !strings.Contains(err.Error(), "PASSWORD") || !strings.Contains(err.Error(), "TOKEN") || strings.Join(unused, ",") != "STALE" {
+		t.Fatal("missing or unused inputs", err, unused)
+	}
+}

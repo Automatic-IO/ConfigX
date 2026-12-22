@@ -48,7 +48,7 @@ type page struct {
 }
 
 type editor struct {
-	template                     *templateForm
+	template, suspended          *templateForm
 	area                         textarea.Model
 	guide                        bool
 	paths                        []string
@@ -87,6 +87,8 @@ type editor struct {
 	saved, draft                  bool
 }
 
+var ErrCancelled = errors.New("cancelled, no file written")
+
 func edit(root *field, data object, o *Options) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
 		if o.template != nil && o.template.Edit || o.Input != "" && o.Input == o.Output {
@@ -108,7 +110,7 @@ func edit(root *field, data object, o *Options) error {
 		return m.opts.envelope.saveDraft(o.Output, m.data)
 	}
 	if !m.saved {
-		return errors.New("cancelled, no file written")
+		return ErrCancelled
 	}
 	o.asTemplate = m.opts.asTemplate
 	o.Output = m.opts.Output
@@ -496,6 +498,12 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 				m.scroll = 0
 				return nil
 			case "ctrl+f", "f8":
+				if k == "f8" && m.suspended != nil {
+					if err := m.resumeTemplate(); err != nil {
+						m.message = err.Error()
+					}
+					return nil
+				}
 				return m.startFinder(k == "f8")
 			case "f9":
 				if m.opts.envelope.ubuntu != nil {

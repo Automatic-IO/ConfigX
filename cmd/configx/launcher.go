@@ -9,6 +9,7 @@ import (
 	"github.com/Automatic-IO/ConfigX/internal/config"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
@@ -31,11 +32,14 @@ func launch(cmd *cobra.Command, args []string) error {
 	if !terminal() {
 		return cmd.Help()
 	}
-	m := newLauncher(cmd)
+	return runLauncher(cmd, newLauncher(cmd))
+}
+func runLauncher(cmd *cobra.Command, m *launcher) error {
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr)).Run(); err != nil {
 		return err
 	}
 	if !m.ready {
+		fmt.Fprintln(cmd.ErrOrStderr(), "Cancelled. No file written.")
 		return nil
 	}
 	next := command()
@@ -60,10 +64,11 @@ type launcher struct {
 	ready   bool
 	message string
 	flags   []string
+	width   int
 }
 
 func newLauncher(cmd *cobra.Command) *launcher {
-	m := &launcher{cmd: cmd}
+	m := &launcher{cmd: cmd, width: 80}
 	cmd.Flags().Visit(func(f *pflag.Flag) {
 		if sf, ok := f.Value.(pflag.SliceValue); ok {
 			for _, v := range sf.GetSlice() {
@@ -99,6 +104,8 @@ func (m *launcher) show(c *cobra.Command) {
 		}}
 	case "configx create template":
 		m.input("Configuration to turn into a template", "from", "")
+	case "configx export env":
+		m.input("Template file", "argument", "")
 	case "configx inspect profile":
 		m.profiles()
 	case "configx inspect schema":
@@ -127,7 +134,7 @@ func (m *launcher) profiles() {
 }
 func (m *launcher) input(title, field, value string) {
 	b := textinput.New()
-	b.Width = 68
+	b.Width = max(5, m.width-8)
 	b.SetValue(value)
 	b.CursorEnd()
 	b.Focus()
@@ -238,7 +245,7 @@ func (m *launcher) advance() {
 			m.ready = true
 		}
 	case "argument":
-		if m.cmd.Parent().Name() == "export" {
+		if m.cmd.Parent().Name() == "export" && m.cmd.Name() != "env" {
 			if m.cmd.Name() == "ventoy" && !m.has("image") {
 				m.input("Volume-relative ISO path", "image", "/iso/ubuntu.iso")
 				return
@@ -268,7 +275,8 @@ func (m *launcher) Init() tea.Cmd { return nil }
 func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch key := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.box.Width = max(5, key.Width-6)
+		m.width = key.Width
+		m.box.Width = max(5, key.Width-8)
 	case tea.KeyMsg:
 		m.message = ""
 		switch key.String() {
@@ -279,6 +287,7 @@ func (m *launcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			m.screen = m.history[len(m.history)-1]
+			m.box.Width = max(5, m.width-8)
 			m.history = m.history[:len(m.history)-1]
 			if m.field == "command" {
 				m.cmd = m.cmd.Parent()
@@ -335,8 +344,15 @@ func (m *launcher) View() string {
 	if m.message != "" {
 		b.WriteString("\n  " + safe(m.message))
 	}
+	if m.width < 62 {
+		b.WriteString("\n")
+	}
 	b.WriteString("   Esc Back   Ctrl+C Quit\n")
-	return b.String()
+	lines := strings.Split(b.String(), "\n")
+	for i, line := range lines {
+		lines[i] = ansi.Truncate(line, max(16, m.width-1), "…")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // If a file has no usable hint, let interactive users recover without
@@ -356,7 +372,7 @@ func withSchemaFallback(cmd *cobra.Command) {
 			return err
 		}
 		if !m.ready {
-			return errors.New("cancelled, no file written")
+			return config.ErrCancelled
 		}
 		if err := c.Flags().Set("schema", m.value()); err != nil {
 			return err

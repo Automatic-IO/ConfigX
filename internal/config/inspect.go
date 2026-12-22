@@ -178,3 +178,25 @@ func SchemaFields(source string) ([]string, error) {
 	}
 	return slices.Sorted(maps.Keys(s.Properties)), nil
 }
+
+// ExportEnvExample never reads bindings or copies values, including defaults.
+// Commented assignments keep unset inputs distinct from explicit empty strings.
+func ExportEnvExample(schema, input, output string) error {
+	info, err := InspectDocument(schema, input, true)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("# Copy to .env and uncomment assignments to supply values. Keep .env private.\n")
+	for _, f := range info.Inputs {
+		label := "required"
+		if f.Default {
+			label = "optional, template default"
+		}
+		if f.Secret {
+			label = "secret, keep private"
+		}
+		fmt.Fprintf(&b, "\n# %s (%s)\n# %s=\n", f.Type, label, f.Name)
+	}
+	return publish(output, []byte(b.String()), nil, true)
+}
