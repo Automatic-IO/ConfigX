@@ -121,7 +121,17 @@ func validateDocument(schema, input string, b []byte, withProfile bool, iso, rel
 	if err := env.target(iso, release); err != nil {
 		return err
 	}
-	return env.issues(&field{schema: s}, data, withProfile || iso != "" || release != "").err()
+	ready := withProfile || iso != "" || release != ""
+	if ready {
+		doc := data
+		if env.key != "" {
+			doc = env.document(data, false)
+		}
+		if err := unresolved(doc, ""); err != nil {
+			return err
+		}
+	}
+	return env.issues(&field{schema: s}, data, ready).err()
 }
 
 func (e envelope) write(path string, data any, original []byte) error {
@@ -162,6 +172,9 @@ func publish(path string, b, original []byte, exclusive bool) error {
 	if exclusive {
 		// FAT-backed USB volumes may not support hard links.
 		dst, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%s already exists · choose another output path: %w", path, os.ErrExist)
+		}
 		if err != nil {
 			return err
 		}

@@ -4,3 +4,5 @@
 /user-data*
 .configx-*
 configx-draft-*.yaml
+.env*
+!.env.example

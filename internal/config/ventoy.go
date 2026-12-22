@@ -67,7 +67,11 @@ func installationTemplates(value any) ([]string, error) {
 
 // CheckVentoy never mounts or boots media, follows remote schema hints or
 // expands Ventoy macros. The mounted volume is the file resolution boundary.
-func CheckVentoy(dir, selected string) ([]string, error) {
+func CheckVentoy(dir, selected string) ([]string, error) { return ventoyMappings(dir, selected, true) }
+func InspectVentoy(dir, selected string) ([]string, error) {
+	return ventoyMappings(dir, selected, false)
+}
+func ventoyMappings(dir, selected string, verify bool) ([]string, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -75,7 +79,7 @@ func CheckVentoy(dir, selected string) ([]string, error) {
 	defer root.Close()
 	raw, err := volumeData(root, "/ventoy/ventoy.json")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("select the mounted volume root containing ventoy/ventoy.json: %w", err)
 	}
 	var plugin struct {
 		Entries []struct {
@@ -90,6 +94,16 @@ func CheckVentoy(dir, selected string) ([]string, error) {
 	var results []string
 	for _, entry := range plugin.Entries {
 		if selected != "" && entry.Image != selected || selected == "" && !strings.Contains(strings.ToLower(entry.Image), "ubuntu") {
+			continue
+		}
+		if !verify {
+			paths, err := installationTemplates(entry.Template)
+			if err != nil {
+				return results, err
+			}
+			for _, name := range paths {
+				results = append(results, clean(entry.Image)+" → "+clean(name))
+			}
 			continue
 		}
 		mediaFile, err := volumeFile(root, entry.Image)

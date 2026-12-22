@@ -18,6 +18,14 @@ import (
 )
 
 type Options struct {
+	Standalone                  bool
+	Exclusive                   bool
+	snapshot                    []byte
+	EnvFile                     string
+	NoEnvFile                   bool
+	envValues                   map[string]string
+	template                    *TemplateOptions
+	asTemplate                  bool
 	Media                       bool    // Headerless installation-media wrapper.
 	SavedPath                   *string // Optional destination selected by Save As.
 	ISO, Release                string
@@ -79,7 +87,10 @@ func overrides(args []string) (map[string]string, error) {
 
 // Edit opens the exact input without merging schema defaults into it.
 func Edit(schema, path string, opts Options) error {
-	opts.Input, opts.Output = path, path
+	opts.Input = path
+	if opts.Output == "" {
+		opts.Output = path
+	}
 	return generate(schema, opts, true)
 }
 
@@ -92,7 +103,10 @@ func generate(schema string, o Options, editing bool) error {
 	data := object{}
 	var err error
 	if o.Input != "" {
-		b, err = os.ReadFile(o.Input)
+		b = o.snapshot
+		if b == nil {
+			b, err = os.ReadFile(o.Input)
+		}
 		if err != nil {
 			return err
 		}
@@ -105,6 +119,14 @@ func generate(schema string, o Options, editing bool) error {
 	schema, raw, s, err := resolveSchema(schema, o.Input, b, data)
 	if err != nil {
 		return err
+	}
+	if o.template != nil && schema == UbuntuSource && hasCloudHeader(b) && len(data) > 1 {
+		// Include sibling cloud-init fields in the template walk.
+		schema = CloudSource
+		raw, s, err = compile(schema)
+		if err != nil {
+			return err
+		}
 	}
 	known := map[string]*field{}
 	var root *field
@@ -126,9 +148,12 @@ func generate(schema string, o Options, editing bool) error {
 		}
 		o.envelope.key = profile.CloudConfigKey
 	}
+	if o.Standalone && schema != UbuntuSource {
+		return errors.New("standalone format requires the Ubuntu profile")
+	}
 	if o.Media {
 		if schema != UbuntuSource || o.CloudConfig {
-			return errors.New("--media requires the built-in Ubuntu profile without --cloud-config")
+			return errors.New("--format media requires the built-in Ubuntu profile")
 		}
 		o.envelope.key = "autoinstall"
 		o.envelope.media = true
@@ -139,7 +164,7 @@ func generate(schema string, o Options, editing bool) error {
 		if editing && schema == CloudSource && !hasCloudHeader(b) {
 			return errors.New("cloud-init requires a #cloud-config header")
 		}
-		if o.Output == o.Input {
+		if editing || o.Output == o.Input {
 			original = b
 		}
 		inner, wrapper, err := unwrap(b, data, profile.CloudConfigKey)
@@ -157,6 +182,12 @@ func generate(schema string, o Options, editing bool) error {
 				}
 				o.envelope.media = true
 			}
+		}
+		if o.Standalone {
+			if len(wrapper.source) > 1 {
+				return errors.New("standalone output would discard cloud-init settings")
+			}
+			o.envelope = envelope{}
 		}
 		data = inner
 		if editing {
@@ -189,41 +220,27 @@ func generate(schema string, o Options, editing bool) error {
 		return err
 	}
 	o.envelope.setOrder(profile)
-	set, err := overrides(o.Set)
-	if err != nil {
-		return err
-	}
-	files, err := overrides(o.Files)
-	if err != nil {
-		return err
-	}
 	for _, path := range o.Sensitive {
 		f := known[path]
 		if f == nil || f.typ != "string" {
 			return fmt.Errorf("%s: expected a declared string field", path)
 		}
-		f.secret = true
-	}
-	for _, f := range known {
-		if f.secret && f.fallback != nil {
+		if f.fallback != nil {
 			return fmt.Errorf("%s: sensitive defaults are disabled", f.path)
 		}
-		if _, ok := set[f.path]; ok && f.secret {
-			return fmt.Errorf("%s: use --secret-file for sensitive fields", f.path)
-		}
-		if _, ok := files[f.path]; ok && !f.secret {
-			return fmt.Errorf("%s: expected a sensitive field", f.path)
+		f.secret = true
+	}
+	if !editing || o.template != nil && !o.template.Create && !o.template.Edit && o.template.inspect == nil {
+		if err := o.loadEnvFile(); err != nil {
+			return err
 		}
 	}
-	for _, group := range []map[string]string{set, files} {
-		for path := range group {
-			if known[path] == nil {
-				return fmt.Errorf("unknown override path %q", path)
-			}
-		}
+	if o.Exclusive || o.template != nil && !o.template.Edit || editing && o.Input != o.Output {
+		original = nil
+		o.envelope.exclusive = true
 	}
 	if !editing {
-		if err := root.populate(data, o, set, files); err != nil {
+		if err := o.populateFields(root, known, data); err != nil {
 			return err
 		}
 		for k, v := range profile.Fixed {
@@ -235,7 +252,8 @@ func generate(schema string, o Options, editing bool) error {
 	// An already complete headless dry run needs no review. Writes always
 	// require either explicit batch mode or confirmation in the editor.
 	headlessCheck := o.DryRun && o.Missing && !term.IsTerminal(int(os.Stdin.Fd()))
-	if !o.Batch && !headlessCheck {
+	interactive := !o.Batch && !headlessCheck
+	if interactive || o.template != nil {
 		switch schema {
 		case UbuntuSource:
 			err = addUbuntuFields(root)
@@ -245,6 +263,26 @@ func generate(schema string, o Options, editing bool) error {
 		if err != nil {
 			return err
 		}
+	}
+	if o.template != nil && o.template.inspect != nil {
+		info := o.template.inspect
+		info.describe(schema, data, hasCloudHeader(b))
+		if o.envelope.media {
+			info.Format = "installation media"
+		}
+		return newEditor(root, data, o).inspectTemplate(info)
+	}
+	if o.template != nil && o.Batch {
+		m := newEditor(root, data, o)
+		if err := m.startTemplate(*o.template); err != nil {
+			return err
+		}
+		if err := m.template.check(); err != nil {
+			return err
+		}
+		data = m.data
+		o.asTemplate = o.template.Create
+	} else if interactive {
 		previous := o.Output
 		if err := edit(root, data, &o); err != nil {
 			return err
@@ -256,6 +294,15 @@ func generate(schema string, o Options, editing bool) error {
 				*o.SavedPath = o.Output
 			}
 		}
+	}
+	if o.template != nil || o.asTemplate || editing && o.Output != o.Input {
+		o.rebaseTemplateComment(schema, auto)
+	}
+	if o.asTemplate {
+		if o.DryRun {
+			return nil
+		}
+		return o.envelope.write(o.Output, data, original)
 	}
 	if err := o.envelope.issues(root, data, true).err(); err != nil {
 		return err
@@ -275,6 +322,33 @@ func generate(schema string, o Options, editing bool) error {
 	return o.envelope.write(o.Output, data, original)
 }
 
+func (o Options) populateFields(root *field, known map[string]*field, data object) error {
+	set, err := overrides(o.Set)
+	if err != nil {
+		return err
+	}
+	files, err := overrides(o.Files)
+	if err != nil {
+		return err
+	}
+	for _, f := range known {
+		if _, ok := set[f.path]; ok && f.secret {
+			return fmt.Errorf("%s: use --secret-file for sensitive fields", f.path)
+		}
+		if _, ok := files[f.path]; ok && !f.secret {
+			return fmt.Errorf("%s: expected a sensitive field", f.path)
+		}
+	}
+	for _, group := range []map[string]string{set, files} {
+		for path := range group {
+			if known[path] == nil {
+				return fmt.Errorf("unknown override path %q", path)
+			}
+		}
+	}
+	return root.populate(data, o, set, files)
+}
+
 func (f *field) bound(o Options, set, files map[string]string) bool {
 	if _, ok := set[f.path]; ok {
 		return true
@@ -282,8 +356,8 @@ func (f *field) bound(o Options, set, files map[string]string) bool {
 	if _, ok := files[f.path]; ok {
 		return true
 	}
-	if o.Env && f.env != "" {
-		if _, ok := os.LookupEnv(f.env); ok {
+	if f.env != "" {
+		if _, ok := o.lookupEnv(f.env); ok {
 			return true
 		}
 	}
@@ -330,17 +404,15 @@ func (f field) fill(parent object, key string, o Options, set, files map[string]
 	value, exists := parent[key]
 	text, provided := set[f.path]
 	if path, ok := files[f.path]; ok {
-		b, err := os.ReadFile(path)
+		var err error
+		text, err = secretText(path, f.path)
 		if err != nil {
-			return fmt.Errorf("%s: cannot read secret file", f.path)
+			return err
 		}
-		text, provided = string(b), true
-		if before, ok := strings.CutSuffix(text, "\n"); ok {
-			text = strings.TrimSuffix(before, "\r")
-		}
+		provided = true
 	}
-	if !provided && o.Env && f.env != "" {
-		text, provided = os.LookupEnv(f.env)
+	if !provided && f.env != "" {
+		text, provided = o.lookupEnv(f.env)
 	}
 	if provided {
 		v, err := f.parse(text)
@@ -356,4 +428,16 @@ func (f field) fill(parent object, key string, o Options, set, files map[string]
 		parent[key] = value
 	}
 	return nil
+}
+
+func secretText(path, name string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: cannot read secret file", name)
+	}
+	value := string(b)
+	if before, ok := strings.CutSuffix(value, "\n"); ok {
+		value = strings.TrimSuffix(before, "\r")
+	}
+	return value, nil
 }

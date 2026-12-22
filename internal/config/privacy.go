@@ -12,7 +12,7 @@ import (
 // A profile can make a declared scalar visible within a private section.
 // Explicit sensitivity and unknown properties always take precedence.
 func (m *editor) visibleField(f *field) bool {
-	declared := f.name == "" || (f.storage && strings.HasSuffix(f.path, "[]"))
+	declared := f.name == "" || (m.template != nil && m.template.variables[f.name] == f) || (f.storage && strings.HasSuffix(f.path, "[]"))
 	return declared && !f.unknown && !f.complex() && slices.Contains(m.visible, f.path) && !f.containsSecret()
 }
 

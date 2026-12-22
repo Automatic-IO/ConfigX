@@ -39,6 +39,9 @@ func Export(input, dir, image, iso string) error {
 	if err != nil {
 		return err
 	}
+	if err := unresolved(doc, ""); err != nil {
+		return err
+	}
 	source := UbuntuSource
 	if hasCloudHeader(raw) && doc["autoinstall"] == nil {
 		if image != "" || iso != "" {
@@ -52,7 +55,7 @@ func Export(input, dir, image, iso string) error {
 		return err
 	}
 	defer os.Remove(snapshot)
-	if err := Generate(source, Options{Input: snapshot, Output: output, Batch: true, CloudConfig: true, ISO: iso}); err != nil {
+	if err := Generate(source, Options{NoEnvFile: true, Input: snapshot, Output: output, Batch: true, CloudConfig: true, ISO: iso}); err != nil {
 		return err
 	}
 	defer func() {

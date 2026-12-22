@@ -230,6 +230,9 @@ func (m *editor) detail(f *field, w int) []string {
 }
 
 func (m *editor) form(w int) string {
+	if m.template != nil && m.mode != options && m.mode != review {
+		return m.templateView(w)
+	}
 	h := m.capacity()
 	var lines []string
 	line := func(s string) { lines = append(lines, ansi.Truncate(s, w, "…")) }
@@ -249,7 +252,11 @@ func (m *editor) form(w int) string {
 	} else if m.mode == review && len(m.problems()) > 0 {
 		destination = "Draft only · " + clean(filepath.Join(filepath.Dir(m.opts.Output), draftPattern))
 	} else if _, err := os.Lstat(m.opts.Output); err == nil {
-		destination += "  ·  replaces existing file"
+		if m.opts.envelope.exclusive {
+			destination += " · choose a new destination"
+		} else {
+			destination += "  ·  replaces existing file"
+		}
 	}
 	if len(m.undo) > 0 {
 		destination = "Unsaved · " + destination
@@ -257,7 +264,7 @@ func (m *editor) form(w int) string {
 	line(muted.Render(" " + destination))
 	line(muted.Render(strings.Repeat("─", w)))
 	foot := "↑↓ Move   Enter Open   / Find   d Remove   Ctrl+S Review/save   q Quit"
-	hint := "F1 Help   F2 YAML   F3 Diff   F5 Check   F8 Setup   u/U Undo/Redo"
+	hint := "F1 Help   F2 YAML   F3 Diff   F5 Check   F8 Setup   F10 Template   u/U Undo/Redo"
 	if w < 64 {
 		foot = "↑↓ Move  Enter Edit  r Save…"
 		hint = "F1 Help  F2 YAML  F3 Diff  F5 Check  F8 Setup"
@@ -333,11 +340,17 @@ func (m *editor) form(w int) string {
 			if m.opts.DryRun {
 				action = "Finish dry run"
 			} else if _, err := os.Lstat(m.opts.Output); err == nil {
-				action = "Replace existing file"
+				if m.opts.envelope.exclusive {
+					action = "Save as…"
+				} else {
+					action = "Replace existing file"
+				}
 			}
 			foot = "s " + action + "   Esc Edit   ↑↓ Scroll   Ctrl+C Cancel"
 			hint = "F3 Changes   ·   Press s to confirm."
-			if m.opts.envelope.ubuntu != nil && !m.opts.DryRun {
+			if m.template != nil {
+				hint = "Ctrl+A Save as   s Confirm"
+			} else if (m.opts.envelope.ubuntu != nil || m.opts.envelope.exclusive) && !m.opts.DryRun {
 				hint = "F3 Changes   Ctrl+A Save as   s Confirm"
 			}
 		}

@@ -73,6 +73,8 @@ func nearbySchema(path, ref string) (object, error) {
 	return decode(u.Path, b)
 }
 
+var ErrSchemaRequired = errors.New("cannot detect schema · use --profile NAME or --schema PATH")
+
 func detectSchema(path string, b []byte, data object) (string, object, error) {
 	hint, err := schemaHint(b)
 	if err != nil {
@@ -123,7 +125,7 @@ func detectSchema(path string, b []byte, data object) (string, object, error) {
 			}
 		}
 	}
-	return "", nil, errors.New("cannot detect schema · specify --schema with a built-in, file path or URL")
+	return "", nil, ErrSchemaRequired
 }
 
 func resolveSchema(source, path string, b []byte, data object) (string, object, *js.Schema, error) {
@@ -213,4 +215,21 @@ func insertSchemaComment(original []byte, ref string) []byte {
 	out := bytes.Clone(original[:offset])
 	out = append(out, schemaPrefix+ref+newline...)
 	return append(out, original[offset:]...)
+}
+
+// Recompute a local reference for Save As. A stale relative path could
+// select a different schema in the destination directory.
+func (o *Options) rebaseTemplateComment(source string, detected bool) {
+	if source == UbuntuSource || source == CloudSource || strings.Contains(source, "://") {
+		return
+	}
+	if detected {
+		ref, err := url.PathUnescape(source)
+		if err != nil {
+			o.envelope.comment = ""
+			return
+		}
+		source = filepath.Join(filepath.Dir(o.Input), ref)
+	}
+	o.envelope.comment, _ = schemaReference(source, o.Output)
 }

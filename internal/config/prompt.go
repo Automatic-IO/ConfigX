@@ -27,6 +27,7 @@ const (
 	multiline
 	isoPath
 	savePath
+	envPath
 	keyPath
 	input
 	options
@@ -47,6 +48,7 @@ type page struct {
 }
 
 type editor struct {
+	template                     *templateForm
 	area                         textarea.Model
 	guide                        bool
 	paths                        []string
@@ -87,9 +89,17 @@ type editor struct {
 
 func edit(root *field, data object, o *Options) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
+		if o.template != nil && o.template.Edit || o.Input != "" && o.Input == o.Output {
+			return errors.New("editing needs a terminal · use configx validate config FILE to check a file without editing")
+		}
 		return errors.New("interactive editor needs a terminal (use --non-interactive)")
 	}
 	m := newEditor(root, data, *o)
+	if o.template != nil {
+		if err := m.startTemplate(*o.template); err != nil {
+			return err
+		}
+	}
 	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(os.Stderr)).Run()
 	if err != nil {
 		return err
@@ -100,6 +110,7 @@ func edit(root *field, data object, o *Options) error {
 	if !m.saved {
 		return errors.New("cancelled, no file written")
 	}
+	o.asTemplate = m.opts.asTemplate
 	o.Output = m.opts.Output
 	o.envelope = m.opts.envelope
 	final := maps.Clone(m.data)
@@ -350,6 +361,17 @@ func (m *editor) apply(f *field, v any) {
 		return
 	}
 	pos := m.cursor
+	if m.template != nil {
+		m.template.edited[f.key()] = true
+		m.template.sources[f.key()] = "Manual"
+		m.template.answers[f.key()] = v
+		m.template.render()
+		m.invalidate()
+		m.closeInput()
+		m.cursor = min(m.cursor+1, len(m.rows)-1)
+		m.focusUnanswered()
+		return
+	}
 	if f.storage && f.key() == "type" && m.values["id"] == nil && strings.HasSuffix(m.section.path, "storage.config[]") {
 		kind, _ := v.(string)
 		values := maps.Clone(m.values)
@@ -432,7 +454,7 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 	if m.mode == passwordNew || m.mode == passwordConfirm {
 		return m.passwordKey(key)
 	}
-	if k == "f6" && !m.previewFocus && !m.previewFull && (m.mode == input || m.mode == browse) && m.loginPassword(m.current()) {
+	if k == "f6" && (m.template == nil || !m.template.create) && !m.previewFocus && !m.previewFull && (m.mode == input || m.mode == browse) && m.loginPassword(m.current()) {
 		m.pending = m.current()
 		m.reveal = false
 		return m.startBox(passwordNew, "", true)
@@ -443,18 +465,32 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 	}
-	if key.Type == tea.KeyF4 && m.canReveal() {
+	if key.Type == tea.KeyF4 && (m.template == nil || !m.template.create) && m.canReveal() {
 		return m.revealField()
+	}
+	if m.template != nil && !m.previewFocus && !m.previewFull && k != "f2" {
+		if handled, cmd := m.templateKey(key); handled {
+			return cmd
+		}
 	}
 	if m.mode >= helpPanel && m.mode <= keyPath {
 		return m.toolKey(key)
 	}
 	if !m.previewFocus && !m.previewFull {
-		if m.mode == review && k == "ctrl+a" && !m.opts.DryRun && m.opts.envelope.ubuntu != nil {
+		if m.mode == review && k == "ctrl+a" && !m.opts.DryRun && (m.opts.envelope.ubuntu != nil || m.opts.envelope.exclusive) {
 			return m.startBox(savePath, m.opts.Output, false)
 		}
 		if m.mode == browse {
 			switch k {
+			case "f10":
+				if m.opts.template == nil && !m.opts.DryRun {
+					if err := m.startTemplate(TemplateOptions{Create: true}); err != nil {
+						m.message = err.Error()
+					} else {
+						m.opts.Output = templateDestination(m.opts.Output, true)
+					}
+				}
+				return nil
 			case "f1", "?":
 				m.mode = helpPanel
 				m.scroll = 0
@@ -542,6 +578,11 @@ func (m *editor) handle(key tea.KeyMsg) tea.Cmd {
 				return tea.Quit
 			}
 		case "s":
+			if m.opts.envelope.exclusive && !m.opts.DryRun {
+				if _, err := os.Lstat(m.opts.Output); !os.IsNotExist(err) {
+					return m.startBox(savePath, m.opts.Output, false)
+				}
+			}
 			if len(m.problems()) > 0 {
 				m.message = "Incomplete · F5 shows all issues"
 				return nil
