@@ -173,11 +173,17 @@ func (m *editor) reviewRows() []string {
 		}
 	}
 	source := "Installer default"
+	if id := m.opts.envelope.defaultSource; id != "" {
+		source = m.opts.envelope.mediaSources[id] + " · " + clean(id)
+	}
 	if src, ok := data["source"].(object); ok {
 		if id, _ := src["id"].(string); id != "" {
 			source = "Custom source"
 			if !m.opts.envelope.cloudRoot && !slices.Contains(m.opts.Sensitive, "source.id") {
 				source = clean(id)
+				if label := ubuntuSources[id]; label != "" {
+					source = label + " · " + source
+				}
 			}
 		}
 	}

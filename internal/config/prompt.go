@@ -322,6 +322,9 @@ func (m *editor) beginTyped(f *field) tea.Cmd {
 		m.mode = options
 		m.choice = 0
 		m.optionSearch = ""
+		if !exists && isSourceID(f) && m.opts.envelope.defaultSource != "" {
+			v, exists = m.opts.envelope.defaultSource, true
+		}
 		for i, c := range m.choices {
 			if exists && fmt.Sprint(c) == fmt.Sprint(v) {
 				m.choice = i
@@ -758,6 +761,10 @@ func (m *editor) filterChoices(text string) tea.Cmd {
 	return nil
 }
 
+func isSourceID(f *field) bool {
+	return f != nil && strings.TrimPrefix(f.path, "autoinstall.") == "source.id"
+}
+
 func (m *editor) choiceLabel(i int) string {
 	value := fmt.Sprint(m.choices[i])
 	if m.pending != nil && m.pending.network && (m.pending.key() == "dhcp4" || m.pending.key() == "dhcp6") {
@@ -772,6 +779,9 @@ func (m *editor) choiceLabel(i int) string {
 		}
 	}
 	if label := m.suggestions[value]; label != "" {
+		if isSourceID(m.pending) {
+			return label + "  ·  " + value
+		}
 		return value + "  ·  " + label
 	}
 	return value

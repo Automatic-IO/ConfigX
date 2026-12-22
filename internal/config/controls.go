@@ -32,6 +32,9 @@ func (m *editor) suggestionsFor(f *field) map[string]string {
 	if m.opts.envelope.ubuntu != nil {
 		switch path {
 		case "source.id":
+			if m.opts.envelope.mediaSources == nil {
+				return ubuntuSources
+			}
 			return m.opts.envelope.mediaSources
 		case "interactive-sections[]":
 			out := map[string]string{"*": "All interactive sections"}

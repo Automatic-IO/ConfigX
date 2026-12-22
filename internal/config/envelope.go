@@ -14,7 +14,7 @@ type envelope struct {
 	notes                            *yaml.Node
 	exclusive                        bool
 	mediaSources                     map[string]string
-	release, label                   string
+	release, label, defaultSource    string
 	order                            map[string][]string
 	key                              string
 	source                           object

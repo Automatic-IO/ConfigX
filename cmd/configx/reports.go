@@ -190,11 +190,7 @@ func (out *output) iso() *cobra.Command {
 		}
 		lines := []string{safe(media.Label)}
 		for _, src := range media.Sources {
-			label := safe(src.ID + "  " + src.Name["en"])
-			if src.Default {
-				label += " (default)"
-			}
-			lines = append(lines, label)
+			lines = append(lines, safe(src.ID+"  "+src.DisplayName()))
 		}
 		return out.report(c, media, lines...)
 	}

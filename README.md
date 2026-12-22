@@ -685,6 +685,12 @@ the ISO read-only and obtains installation choices from
 `casper/install-sources.yaml`. Open **source → id** to pick an available
 source. A source missing from the selected ISO fails readiness.
 
+**Minimal Ubuntu Desktop** uses `ubuntu-desktop-minimal`. **Full Ubuntu
+Desktop** uses `ubuntu-desktop`. Check the edition in the installation
+review before saving. Without an ISO, ConfigX suggests common source IDs.
+Use **Ctrl+E** for a custom value. Leaving the ID unset lets the installer
+use its default.
+
 ```sh
 configx inspect iso /path/to/ubuntu.iso
 configx edit config autoinstall.yaml --iso /path/to/ubuntu.iso

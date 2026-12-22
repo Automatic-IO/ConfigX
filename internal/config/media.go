@@ -99,14 +99,30 @@ func parseSources(label string, raw []byte) (Media, error) {
 	return Media{label, catalog.Sources}, nil
 }
 
+// Keep source IDs intact for serialization and distinguish the two desktop
+// editions even when the ISO calls the full edition simply "Ubuntu Desktop".
+var ubuntuSources = map[string]string{
+	"ubuntu-desktop":         "Full Ubuntu Desktop",
+	"ubuntu-desktop-minimal": "Minimal Ubuntu Desktop",
+	"ubuntu-server":          "Ubuntu Server",
+	"ubuntu-server-minimal":  "Minimized Ubuntu Server",
+}
+
+func (src Source) DisplayName() string {
+	name := clean(src.Name["en"])
+	if label := ubuntuSources[src.ID]; label != "" {
+		name = label
+	}
+	if src.Default {
+		name = strings.TrimSpace(name + " (default)")
+	}
+	return name
+}
+
 func (m Media) choices() map[string]string {
 	out := map[string]string{}
 	for _, src := range m.Sources {
-		label := clean(src.Name["en"])
-		if src.Default {
-			label += " (default)"
-		}
-		out[src.ID] = label
+		out[src.ID] = src.DisplayName()
 	}
 	return out
 }
@@ -131,6 +147,13 @@ func (e *envelope) target(iso, release string) error {
 			return errors.New("ISO label does not match target release")
 		}
 		e.mediaSources = media.choices()
+		e.defaultSource = ""
+		for _, src := range media.Sources {
+			if src.Default {
+				e.defaultSource = src.ID
+				break
+			}
+		}
 		e.label = media.Label
 	}
 	return nil

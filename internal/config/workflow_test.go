@@ -221,3 +221,52 @@ func TestGenerateMedia(t *testing.T) {
 		t.Fatal("conflicting delivery flags")
 	}
 }
+
+func TestDesktopSourceReview(t *testing.T) {
+	const full = "ubuntu-desktop"
+	const minimal = "ubuntu-desktop-minimal"
+	media := Media{Sources: []Source{{ID: full, Name: map[string]string{"en": "Ubuntu Desktop"}}, {ID: minimal, Default: true}}}
+	for _, attached := range []bool{false, true} {
+		m := ubuntuEditor(t, object{"version": 1, "source": object{"id": full}})
+		m.width = 100
+		if attached {
+			m.opts.envelope.mediaSources = media.choices()
+			m.opts.envelope.defaultSource = minimal
+		}
+		review := func() string { return strings.Join(m.reviewRows(), "\n") }
+		if !strings.Contains(review(), "Full Ubuntu Desktop · "+full) {
+			t.Fatal(review())
+		}
+		openRow(t, m, "source")
+		openRow(t, m, "id")
+		if m.mode != options || !strings.HasPrefix(m.choiceLabel(m.choice), "Full Ubuntu Desktop") {
+			t.Fatal(m.View())
+		}
+		press(m, "minimal", "enter")
+		if !strings.Contains(review(), "Minimal Ubuntu Desktop · "+minimal) {
+			t.Fatal(review())
+		}
+		m.opts.Sensitive = []string{"source.id"}
+		selectRow(t, m, "id")
+		m.current().secret = true
+		if strings.Contains(review(), "Minimal Ubuntu Desktop") || strings.Contains(review(), minimal) {
+			t.Fatal(review())
+		}
+	}
+	m := ubuntuEditor(t, object{"version": 1})
+	m.width = 100
+	m.opts.envelope.mediaSources = media.choices()
+	m.opts.envelope.defaultSource = minimal
+	if !strings.Contains(strings.Join(m.reviewRows(), "\n"), "Minimal Ubuntu Desktop (default)") {
+		t.Fatal(m.reviewRows())
+	}
+	openRow(t, m, "source")
+	openRow(t, m, "id")
+	if len(m.choices) != 2 || m.choices[m.choice] != minimal {
+		t.Fatal(m.choices, m.choice)
+	}
+	press(m, "esc", "esc")
+	if strings.Contains(strings.Join(m.reviewRows(), "\n"), "Full Ubuntu Desktop") {
+		t.Fatal(m.reviewRows())
+	}
+}

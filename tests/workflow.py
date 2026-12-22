@@ -14,6 +14,8 @@ with tempfile.TemporaryDirectory() as work:
 # keep this note
 autoinstall:
   version: 1
+  source:
+    id: ubuntu-desktop
   identity:
     hostname: demo-host
     username: demo
@@ -36,12 +38,18 @@ autoinstall:
     enter = "\r"
     f6, f8 = "\x1b[17~", "\x1b[19~"
     secret = "sample-only-login-password"
+    send(f8, "source", enter, enter)
+    assert "Full Ubuntu Desktop" in log.getvalue()
+    assert "Minimal Ubuntu Desktop" in log.getvalue()
+    send("minimal", enter)
     send(f8, "identity", enter, "/", "password", enter, f6)
     assert "New login password" in log.getvalue()
     send(secret, enter, secret, enter)
     assert "Confirm login password" in log.getvalue()
     send("\x06", "debconf-selections", enter, "\x1b[18~", "line1", enter, "line2", "\x13")
-    send("r", "\x01", "\x15", str(destination), enter)
+    terminal.send("r")
+    terminal.expect_exact("Minimal Ubuntu Desktop · ubuntu-desktop-minimal")
+    send("\x01", "\x15", str(destination), enter)
     terminal.send("s")
     terminal.expect(pexpect.EOF)
     terminal.close()
@@ -53,6 +61,7 @@ autoinstall:
     assert secret not in result and "# keep this note" in result
     assert result.startswith("#cloud-config\n# yaml-language-server:")
     data = yaml.safe_load(result)["autoinstall"]
+    assert data["source"]["id"] == "ubuntu-desktop-minimal"
     assert data["identity"]["password"].startswith("$6$")
     assert data["debconf-selections"] == "line1\nline2"
     subprocess.run([cli, "validate", "config", "--ready", destination], check=True)

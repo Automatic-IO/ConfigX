@@ -58,10 +58,15 @@ with tempfile.TemporaryDirectory() as work:
         catalog = root / "contents/casper"
         catalog.mkdir(parents=True)
         (catalog / "install-sources.yaml").write_text(
-            "sources: [{id: ubuntu-desktop, variant: desktop, default: true}]\n")
+            "sources:\n"
+            "  - {id: ubuntu-desktop, variant: desktop, name: {en: Ubuntu Desktop}}\n"
+            "  - {id: ubuntu-desktop-minimal, variant: desktop, default: true}\n")
         demo = iso_dir / "ubuntu.iso"
         run("genisoimage", "-quiet", "-R", "-V", "Ubuntu 26.04 LTS amd64", "-o",
             demo, catalog.parent)
+        listing = run("./configx", "inspect", "iso", demo, capture_output=True, text=True).stdout
+        assert "ubuntu-desktop  Full Ubuntu Desktop" in listing
+        assert "ubuntu-desktop-minimal  Minimal Ubuntu Desktop (default)" in listing
         run("./configx", "validate", "ventoy", root)
         run("./configx", "validate", "config", "--release", "26.04", "--iso", demo, input_file)
         result = subprocess.run(["./configx", "validate", "config", "--release", "24.04",
