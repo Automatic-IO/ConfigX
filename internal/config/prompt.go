@@ -112,8 +112,17 @@ func newEditor(root *field, data object, o Options) *editor {
 	m := &editor{root: root, data: data, opts: o, profile: profileFor(root), width: 80, height: 24}
 	m.visible = m.profile.Visible
 	if o.envelope.cloudRoot && o.envelope.ubuntu != nil {
+		// Apply the installer policy to the embedded form without changing the
+		// shared cloud-init profile or the privacy of target user-data.
+		ubuntu := profileFor(&field{schema: o.envelope.ubuntu})
+		profile := *m.profile
+		profile.Private = slices.DeleteFunc(slices.Clone(profile.Private), func(path string) bool { return path == "autoinstall" })
+		for _, path := range ubuntu.Private {
+			profile.Private = append(profile.Private, "autoinstall."+path)
+		}
+		m.profile = &profile
 		m.visible = slices.Clone(m.visible)
-		for _, path := range profileFor(&field{schema: o.envelope.ubuntu}).Visible {
+		for _, path := range ubuntu.Visible {
 			m.visible = append(m.visible, "autoinstall."+path)
 		}
 	}

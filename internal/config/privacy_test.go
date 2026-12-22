@@ -97,3 +97,79 @@ func TestSchemaSensitivityWins(t *testing.T) {
 		press(m, "f4", "esc")
 	}
 }
+
+func TestInstallerSettingsVisibility(t *testing.T) {
+	m := ubuntuEditor(t, object{
+		"storage": object{
+			"layout": object{"name": "lvm", "sizing-policy": "all", "ptable": "gpt", "match": []any{object{"ssd": true, "size": "largest"}}, "reset-partition": "6G", "recovery-key": object{"live-location": "private-location"}},
+			"config": []any{object{"type": "raid", "devices": []any{"disk-member"}, "raidlevel": 5, "size": "42G", "key": "private-key", "options": "private-option", "extra_options": []any{"private-extra"}}, object{"type": "partition", "size": 12345}},
+			"swap":   object{"size": 98765}, "grub": object{"install_devices": []any{"/dev/vda"}},
+		},
+		"network":    object{"network": object{"version": 2, "renderer": "networkd", "wifis": object{"private-device": object{"access-points": object{"private-ssid": object{"password": "private-wifi"}}}}}},
+		"ubuntu-pro": object{"token": "private-token"}, "proxy": "private-proxy", "late-commands": []any{"private-script"},
+	})
+	for _, view := range []string{strings.Join(m.previewLines(), "\n"), strings.Join(m.diff(), "\n")} {
+		for _, want := range []string{"gpt", "largest", "6G", "disk-member", "42G", "12345", "98765", "/dev/vda", "networkd", "raidlevel", "sizing-policy", "ssd"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("missing %s", want)
+			}
+		}
+		if strings.Contains(view, "private-") {
+			t.Fatal("private data exposed")
+		}
+	}
+	openRow(t, m, "storage")
+	openRow(t, m, "layout")
+	selectRow(t, m, "reset-partition")
+	if m.status(m.current(), m.values) != "6G" {
+		t.Fatal("mixed-type size hidden")
+	}
+}
+
+// A new storage field must be classified explicitly. The editor keeps
+// unclassified fields private until the profile has been reviewed.
+func TestStorageScalarVisibilityPolicy(t *testing.T) {
+	m := storageEditor(t, object{})
+	private := map[string]bool{
+		"storage.layout.password":                     true,
+		"storage.layout.recovery-key.live-location":   true,
+		"storage.layout.recovery-key.backup-location": true,
+		"storage.config[].key":                        true,
+		"storage.config[].keyfile":                    true,
+		"storage.config[].spec":                       true,
+		"storage.config[].options":                    true,
+		"storage.config[].extra_options[]":            true,
+		"storage.config[].tcp_addr":                   true,
+		"storage.config[].tcp_port":                   true,
+	}
+	seen := map[string]bool{}
+	var visit func(*field)
+	visit = func(f *field) {
+		if !f.complex() {
+			seen[f.path] = true
+			if m.visibleField(f) == private[f.path] {
+				t.Errorf("review visibility for %s (%s)", f.path, f.typ)
+			}
+		}
+		for _, sub := range f.children {
+			visit(sub)
+		}
+		for _, sub := range f.branches {
+			visit(sub)
+		}
+		if f.item != nil {
+			visit(f.item)
+		}
+	}
+	visit(m.section)
+	for _, path := range m.visible {
+		if strings.HasPrefix(path, "storage.") && !seen[path] {
+			t.Errorf("unknown visibility rule %s", path)
+		}
+	}
+	for path := range private {
+		if !seen[path] {
+			t.Errorf("unknown private field %s", path)
+		}
+	}
+}

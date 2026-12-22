@@ -7,25 +7,83 @@ fixed:
 suggested: [identity]
 interactive: [locale, refresh-installer, keyboard, source, network, proxy, apt, storage, identity, active-directory, ubuntu-pro, ssh, drivers, snaps, zdevs]
 private: [user-data, network, storage, proxy, early-commands, late-commands, error-commands, debconf-selections]
-# Only these declared scalar fields are visible inside private storage.
+# Show declared settings only. Keep credentials, connection details,
+# recovery locations, arbitrary options and extensions private.
 visible:
+  - network.version
+  - network.renderer
+  - network.network.version
+  - network.network.renderer
   - storage.layout.name
+  - storage.layout.sizing-policy
+  - storage.layout.ptable
+  - storage.layout.encrypted
+  - storage.layout.reset-partition
+  - storage.layout.recovery-key
   - storage.layout.match.serial
   - storage.layout.match.path
   - storage.layout.match.model
   - storage.layout.match.vendor
-  - storage.config[].serial
-  - storage.config[].path
-  - storage.config[].id
-  - storage.config[].volume
-  - storage.config[].device
-  - storage.config[].volgroup
-  - storage.config[].fstype
-  - storage.config[].name
-  - storage.config[].match.serial
-  - storage.config[].match.path
+  - storage.layout.match.ssd
+  - storage.layout.match.size
   - storage.layout.match.id_path
   - storage.layout.match.devpath
+  - storage.layout.match.install-media
+  - storage.config[].id
+  - storage.config[].type
+  - storage.config[].device
+  - storage.config[].path
+  - storage.config[].serial
+  - storage.config[].size
+  - storage.config[].volume
+  - storage.config[].fstype
+  - storage.config[].preserve
+  - storage.config[].name
+  - storage.config[].label
+  - storage.config[].uuid
+  - storage.config[].flag
+  - storage.config[].volgroup
+  - storage.config[].dm_name
+  - storage.config[].pool
+  - storage.config[].mountpoint
+  - storage.config[].backing_device
+  - storage.config[].cache_device
+  - storage.config[].cache_mode
+  - storage.config[].partition_name
+  - storage.config[].partition_type
+  - storage.config[].transport
+  - storage.config[].number
+  - storage.config[].offset
+  - storage.config[].grub_device
+  - storage.config[].resize
+  - storage.config[].multipath_enabled
+  - storage.config[].devices[]
+  - storage.config[].spare_devices[]
+  - storage.config[].vdevs[]
+  - storage.config[].ptable
+  - storage.config[].wipe
+  - storage.config[].raidlevel
+  - storage.config[].device_id
+  - storage.config[].blocksize
+  - storage.config[].disk_layout
+  - storage.config[].mode
+  - storage.config[].match.serial
+  - storage.config[].match.path
+  - storage.config[].match.model
+  - storage.config[].match.vendor
+  - storage.config[].match.ssd
+  - storage.config[].match.size
+  - storage.config[].match.id_path
+  - storage.config[].match.devpath
+  - storage.config[].match.install-media
+  - storage.swap.size
+  - storage.swap.filename
+  - storage.swap.maxsize
+  - storage.grub.reorder_uefi
+  - storage.grub.update_nvram
+  - storage.grub.install_devices[]
+  - storage.grub.replace_linux_default
+  - storage.grub.remove_old_uefi_loaders
 inline: [identity.groups]
 outputOrder:
   "": [version, locale, keyboard, timezone, source, identity, storage, network, ssh, packages, updates, user-data, early-commands, late-commands, error-commands, shutdown]

@@ -126,8 +126,13 @@ func TestCloudInstallerEditor(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(b), "#cloud-config\nautoinstall:\n  version: 1\n") || !strings.Contains(string(b), "    hostname: inner\n") || !strings.Contains(string(b), "\nhostname: outer\n") {
 		t.Fatal(string(b), err)
 	}
-	if strings.Contains(m.View(), "inner") {
-		t.Fatal("nested private values exposed")
+	for _, view := range []string{strings.Join(m.previewLines(), "\n"), strings.Join(m.diff(), "\n")} {
+		if !strings.Contains(view, "en_US.UTF-8") || strings.Contains(view, "inner") {
+			t.Fatal("installer locale should be visible and target user-data private")
+		}
+	}
+	if strings.Contains(m.View(), "inner") || !profileFor(form).PrivatePath("autoinstall.locale") {
+		t.Fatal("nested data exposed or shared cloud profile modified")
 	}
 }
 

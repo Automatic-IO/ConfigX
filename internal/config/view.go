@@ -84,6 +84,9 @@ func (m *editor) status(f *field, values object) string {
 		}
 		return clean(fmt.Sprint(v))
 	}
+	if m.visibleBranch(f, v) {
+		return clean(fmt.Sprint(v))
+	}
 	if f.storage && !f.secret {
 		return f.storageStatus(v)
 	}

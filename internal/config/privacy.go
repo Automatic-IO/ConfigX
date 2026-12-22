@@ -12,7 +12,19 @@ import (
 // A profile can make a declared scalar visible within a private section.
 // Explicit sensitivity and unknown properties always take precedence.
 func (m *editor) visibleField(f *field) bool {
-	return f.name == "" && !f.unknown && !f.complex() && slices.Contains(m.visible, f.path) && !f.containsSecret()
+	declared := f.name == "" || (f.storage && strings.HasSuffix(f.path, "[]"))
+	return declared && !f.unknown && !f.complex() && slices.Contains(m.visible, f.path) && !f.containsSecret()
+}
+
+// A size can be an integer or a string. Only expose a matching
+// scalar branch, never an entire object sharing the same path.
+func (m *editor) visibleBranch(f *field, value any) bool {
+	if len(f.branches) == 0 || f.unknown || f.containsSecret() {
+		return false
+	}
+	return slices.ContainsFunc(f.branches, func(branch *field) bool {
+		return m.visibleField(branch) && branch.accepts(value) && branch.schema.Validate(value) == nil
+	})
 }
 
 // Walk declared properties only. Never copy arbitrary keys from a private
@@ -21,7 +33,7 @@ func (m *editor) privatePreview(f *field, value any) any {
 	if f == nil || f.secret {
 		return masked
 	}
-	if m.visibleField(f) && f.accepts(value) {
+	if (m.visibleField(f) && f.accepts(value)) || m.visibleBranch(f, value) {
 		return value
 	}
 	if !slices.ContainsFunc(m.visible, func(p string) bool { return strings.HasPrefix(p, f.path+".") || strings.HasPrefix(p, f.path+"[]") }) {

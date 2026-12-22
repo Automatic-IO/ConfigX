@@ -470,7 +470,8 @@ matching and renaming, authentication, MTU, DHCP overrides and routing policy.
 Readiness checks cover selected address and interface dependencies, including
 cycles. Test advanced settings against the target Netplan renderer.
 
-The YAML preview and diff mask the network. The saved file contains Wi-Fi
+The YAML preview and diff show the Netplan version and renderer. Interface
+names, addresses and Wi-Fi settings stay masked. The saved file contains Wi-Fi
 passwords in plaintext. Keep it private. Editing the configuration does
 not apply it to the current machine. Existing wrapped Netplan mappings
 and additional keys survive guided edits.
@@ -585,7 +586,10 @@ A profile can list exact scalar paths in `visible` to show selected fields
 inside a `private` section. The Ubuntu profile includes
 `storage.layout.match.serial` and `storage.config[].path`, for example.
 Schema sensitivity, `--sensitive` and password or token detection take
-precedence over visibility. Unrecognized storage extensions stay masked.
+precedence over visibility. The same rules apply to the installer inside a
+cloud-init document. Disk selectors, partition sizes, RAID members, swap
+and GRUB settings are visible. Storage keys, recovery locations, connection
+details, arbitrary mount options and unrecognized extensions stay masked.
 
 ### YAML field order
 
