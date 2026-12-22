@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "description": "Choose a guided layout or define manual actions. Installation can erase the selected disk.",
+  "properties": {
+    "layout": {
+      "title": "Guided layout",
+      "description": "Uses a whole disk. Choose a layout and target disk. Without a match, Ubuntu normally uses the largest disk. Installation can erase its contents.",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "title": "Layout type",
+          "description": "Choose how Ubuntu partitions the disk. Check layout support on your Ubuntu ISO.",
+          "type": "string",
+          "enum": ["direct", "lvm", "zfs", "btrfs", "hybrid"]
+        },
+        "match": {
+          "title": "Target disk",
+          "description": "Prefer a unique serial. No match rule normally selects the largest disk. An empty rule can select any disk. Installation can erase data.",
+          "type": "object",
+          "properties": {
+            "serial": {"type": "string", "title": "Disk serial", "pattern": "\\S", "description": "Use the target machine’s ID_SERIAL. Wildcards may select more than one drive. Input is hidden."},
+            "path": {"type": "string", "title": "Device path", "pattern": "^/dev/\\S+", "description": "Use a whole disk such as /dev/nvme0n1. Device names can change across boots."},
+            "model": {"type": "string", "title": "Model", "pattern": "\\S", "description": "Match ID_MODEL. Several drives can share a model."},
+            "vendor": {"type": "string", "title": "Vendor", "pattern": "\\S", "description": "Match ID_VENDOR. Combine with a more specific rule."},
+            "ssd": {"type": "boolean", "title": "Solid-state drive", "description": "On matches SSDs. Off matches rotational disks. Omit to allow either."},
+            "size": {"type": "string", "title": "Capacity preference", "enum": ["largest", "smallest"], "description": "Select by size among matching drives. Ties can select an unintended disk."}
+          }
+        },
+        "sizing-policy": {"type": "string", "title": "LVM root size", "enum": ["scaled", "all"], "description": "LVM only. Leave unset for Ubuntu’s scaled allocation."},
+        "password": {"type": "string", "title": "Encryption passphrase", "description": "LVM or Btrfs only. Hidden here, stored as plaintext in the YAML. Protect the file and USB."},
+        "ptable": {"type": "string", "title": "Partition table", "enum": ["gpt", "msdos"], "description": "Usually GPT. Leave unset to use the installer default."},
+        "encrypted": {"type": "boolean", "title": "TPM encryption", "description": "Hybrid only. Requires compatible hardware and installer support."}
+      }
+    },
+    "config": {
+      "type": "array", "title": "Manual actions",
+      "description": "Advanced alternative to layout. Press a to add ordered Curtin actions. Verify every disk and partition before installing.",
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+          "id": {"type": "string", "title": "Action ID", "pattern": "\\S", "description": "Unique name referenced by later actions."},
+          "type": {"type": "string", "title": "Action type", "enum": ["disk", "partition", "format", "mount", "lvm_volgroup", "lvm_partition", "dm_crypt", "raid"]},
+          "device": {"type": "string", "description": "For a partition or mount, enter the earlier action ID."},
+          "path": {"type": "string", "description": "Device path for a disk or mount point for a mount."},
+          "serial": {"type": "string", "description": "Disk serial on the installation target."},
+          "size": {"description": "Choose a size with units such as 20G or 50%, or enter an integer in bytes.", "oneOf": [{"type":"string","title":"Size with units or percentage"},{"type":"integer","title":"Bytes or -1 for remaining space"}]},
+          "volume": {"type": "string", "description": "For format, enter the ID of the volume to format."},
+          "fstype": {"type": "string", "description": "Filesystem for format, for example ext4."},
+          "preserve": {"type": "boolean", "description": "Request preservation of the existing device. Check all dependent actions."}
+        }
+      }
+    },
+    "swap": {"type": "object", "title": "Swap file", "description": "Adjust swap allocation for manual storage.", "properties": {
+      "size": {"type": "integer", "minimum": 0, "title": "Size in bytes", "description": "Enter 0 to disable the swap file."}
+    }},
+    "grub": {"type": "object", "title": "Bootloader", "description": "Advanced GRUB options for manual storage.", "properties": {
+      "reorder_uefi": {"type": "boolean", "title": "Reorder UEFI entries"},
+      "update_nvram": {"type": "boolean", "title": "Update UEFI NVRAM"}
+    }}
+  }
+}

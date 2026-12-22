@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {"title": "Netplan version", "type": "integer", "const": 2, "default": 2, "description": "Netplan uses version 2. Enter restores it."},
+    "renderer": {"title": "Renderer", "type": "string", "enum": ["NetworkManager", "networkd"], "description": "Choose NetworkManager for desktops or networkd for servers, or keep the system default."},
+    "ethernets": {"title": "Ethernet", "type": "object", "description": "Press a to add an interface by its name on the target machine, such as enp1s0.", "additionalProperties": {"$ref": "#/$defs/interface"}},
+    "wifis": {"title": "Wi-Fi", "type": "object", "description": "Press a to add a wireless interface such as wlp2s0. Configure access points inside it.", "additionalProperties": {
+      "type": "object",
+      "allOf": [{"$ref": "#/$defs/interface"}],
+      "properties": {
+        "access-points": {"type": "object", "title": "Access points", "description": "Press a to enter the Wi-Fi network name (SSID). Open it to set a password. For an open network, press 0 inside an empty SSID.", "additionalProperties": {
+          "type": "object", "properties": {
+            "password": {"type": "string", "title": "Wi-Fi password", "description": "Hidden while typing. The saved YAML contains the password in plaintext. Keep the file private."},
+            "hidden": {"type": "boolean", "title": "Hidden SSID", "description": "Enable if the access point does not broadcast its name."}
+          }
+        }}
+      }
+    }}
+  },
+  "required": ["version"],
+  "$defs": {
+    "interface": {
+      "type": "object",
+      "properties": {
+        "dhcp4": {"type": "boolean", "title": "IPv4 DHCP", "description": "Enable for automatic IPv4. For static IPv4, disable DHCP and add an address, a default route and DNS."},
+        "dhcp6": {"type": "boolean", "title": "IPv6 DHCP", "description": "Enable to request IPv6 settings via DHCPv6."},
+        "addresses": {"type": "array", "title": "Static addresses", "description": "Press a to add an IP with prefix length, for example 192.0.2.10/24 or 2001:db8::10/64.", "items": {"type": "string"}},
+        "routes": {"type": "array", "title": "Gateway and routes", "description": "Press a and set Gateway for a default route. Change Destination for a specific subnet.", "items": {
+          "type": "object",
+          "properties": {
+            "via": {"type": "string", "title": "Gateway", "description": "Router IP without prefix, for example 192.0.2.1."},
+            "to": {"type": "string", "title": "Destination", "default": "default", "description": "Use default for the gateway or enter a subnet with its prefix."},
+            "metric": {"type": "integer", "minimum": 0, "title": "Route metric", "description": "Lower metrics take priority."}
+          }
+        }},
+        "nameservers": {"type": "object", "title": "DNS", "description": "Choose DNS servers and optional search domains.", "properties": {
+          "addresses": {"type": "array", "title": "DNS servers", "description": "Press a to add an IPv4 or IPv6 address without a prefix.", "items": {"type": "string"}},
+          "search": {"type": "array", "title": "Search domains", "items": {"type": "string"}}
+        }},
+        "optional": {"type": "boolean", "title": "Optional at boot", "description": "With networkd, allow startup without waiting for this interface."}
+      }
+    }
+  }
+}

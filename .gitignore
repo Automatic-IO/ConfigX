@@ -1,0 +1,6 @@
+/config[x-]*
+/*.yaml
+/*.schema.json
+/user-data*
+.configx-*
+configx-draft-*.yaml

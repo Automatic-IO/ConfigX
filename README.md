@@ -1,0 +1,548 @@
+# ConfigX
+
+Generate a YAML configuration from a JSON Schema written in YAML or JSON.
+Use the same schema for terminal prompts, automation and validation.
+
+## Build and install on Linux
+
+With Go 1.25 or newer and Task v3, run these commands from the repository root.
+
+```sh
+task cli:build
+./configx --help
+```
+
+For a system-wide install on Ubuntu, run the following as your regular user.
+
+```sh
+task cli:install
+configx --help
+```
+
+The install task builds first, then uses `sudo` if needed to install or
+replace `/usr/local/bin/configx` with mode `0755`. To test the layout without
+elevated privileges, use `task cli:install DESTDIR="$(mktemp -d)"`.
+
+## Try it
+
+Run `configx` in a terminal to create, edit or validate a configuration.
+Use ↑ and ↓ to choose, Enter to continue, Esc to go back and Ctrl+C to quit.
+Choose **Create a configuration** and select an offline profile.
+
+| Profile | Suggested file | Contents |
+| --- | --- | --- |
+| Ubuntu Autoinstall (cloud-config), the default | `autoinstall.yaml` | `#cloud-config` with settings inside `autoinstall:` |
+| Ubuntu Autoinstall (standalone) | `autoinstall.yaml` | Installer settings starting with `version: 1` |
+| Cloud-init | `user-data` | `#cloud-config` with general provisioning settings |
+
+For a Ventoy Ubuntu cloud-init template, choose the first option. This
+creates the template only. Match it to the ISO in Ventoy's configuration
+and check the target disk before using it. Saving replaces the selected
+destination. Either Ubuntu option detects the existing format on edit.
+Use **Custom schema from file or URL** for another schema.
+
+To try a custom schema directly from the checkout, run
+
+```sh
+./configx generate --schema examples/config.schema.json
+./configx validate --schema examples/config.schema.json config.yaml
+```
+
+Interactive generation opens a full-screen editor. Changes stay in
+memory until you review and confirm them. At 80 columns or wider, a
+syntax-highlighted YAML pane updates after each applied edit. Wider
+terminals also show field descriptions alongside the form. Use **F2**
+for full-screen YAML at any width.
+
+| Key | Action |
+| --- | --- |
+| ↑ ↓ or j / k | Move between fields |
+| Enter | Open a section, edit a field or apply an answer |
+| Space | Toggle a boolean |
+| / | Filter the current section by name, then press Enter |
+| Esc | Cancel the current input, clear a filter or return to the parent |
+| a | Add a list item or a key in an open mapping |
+| c | Duplicate the selected list item |
+| J / K | Move the selected list item down or up with the filter cleared |
+| d | Delete an item or unset an optional property |
+| 0 | Apply an empty list or mapping while inside it |
+| n | Set a nullable property to null |
+| e | Enter raw JSON for a compound leaf |
+| b | Reopen the type selector for a root with alternatives |
+| u / U | Undo or redo an applied edit, up to 50 steps |
+| Tab | Focus the YAML pane or return to the form |
+| F2 | Toggle full-screen preview |
+| F3 | Compare the applied values with the input file |
+| F5 | List schema and profile issues, then press Enter to locate one |
+| r or Ctrl+S | Open review |
+| s | Confirm the write from a valid review screen |
+| d in incomplete review | Save a separate draft and exit |
+| Ctrl+C | Cancel without writing |
+
+For fields with a schema enumeration, press **Enter** and type to filter
+the allowed values. The Ubuntu profile also offers offline suggestions for
+`locale`, `timezone` and `keyboard.layout`. Search for `Italian` or `it_IT`,
+use ↑ and ↓ to highlight **Italian (Italy)** and press **Enter** to save
+`it_IT.UTF-8` in the form. **Ctrl+E** switches to manual entry for these
+suggestions. The installer determines which values it supports.
+
+Type in a choice menu to filter alternatives or enum values. Use the
+arrow keys and Enter to select a result. In the YAML pane, scroll with
+↑ ↓, Page Up, Page Down, Home or End. Pan long lines with ← →.
+
+The preview masks sensitive fields, profile-private sections and values
+without an identifiable schema. It shows the last applied edit, so press
+Enter before inspecting a pending answer. Redaction leaves the output
+file unchanged. Keep secrets out of unmarked fields and property names.
+
+The sample service schema requires a database password of at least
+12 characters. Password entry is masked. Use a disposable value when
+trying the example.
+
+CLI generation defaults to `autoinstall.yaml` for `builtin://ubuntu-autoinstall`,
+`user-data` for `builtin://cloud-init` and `config.yaml` for custom schemas.
+Saving replaces the destination. Use `--output PATH` to choose
+another destination. **Output contains plaintext secrets.** The default
+output is ignored by Git in this repository. Protect any other paths you
+choose. On Unix the CLI writes a private temporary file (0600) in the
+destination directory and renames it after validation.
+
+## Save and resume a draft
+
+Press **Enter** to apply your last edit, then **Ctrl+S** or **r** to review.
+If checks pass, **s** saves to the displayed destination. If the review
+shows **Incomplete**, press **d** there to save a private draft and exit.
+In the form itself, **d** removes the selected value.
+
+ConfigX prints the new `configx-draft-*.yaml` path beside the requested
+destination. The draft includes applied secrets and can be incomplete.
+Keep it private. Drafts are unavailable in dry runs and batch mode.
+
+Run `configx`, choose **Edit an existing configuration**, select the same
+schema and enter the draft path. **F5** lists the remaining issues.
+Saving a completed edit updates the draft in place. To finish under a
+different name, load the draft with `--values` and choose `--output`.
+
+## Repair an existing file
+
+```sh
+configx validate --ready autoinstall.yaml
+configx edit autoinstall.yaml
+```
+
+The editor loads the file as supplied, without applying generation
+defaults. Press **F5** to inspect problems. Use the arrow keys to select
+one and press **Enter** to highlight the field or the nearest editable
+section. Array indexes in diagnostics start at zero. For an ambiguous
+alternative, select the branch yourself. Press **d** to remove an unknown
+property from a closed object.
+
+Press **F3** to see additions, removals and changed values. Private values
+stay hidden even when only a secret changed. Use the left and right arrows
+to pan long lines. The comparison covers values and ignores formatting.
+For generation without an input file, all configured values appear as
+additions. Press Esc to return, then **r** to review and **s** to confirm.
+
+Use `edit --dry-run` to try changes without writing. An unchanged document
+keeps its original bytes except for a missing schema comment added on save.
+Saving changed values rewrites the file as YAML
+and can discard comments, formatting and ordering. The editor checks the
+original file contents again just before replacement and refuses changed
+or missing files and symlink destinations. This check does not lock the file.
+
+Plain `validate` checks the applicable schemas and required file header. Add `--ready` to also apply
+the matching profile's checks to the file as supplied. Neither command
+adds defaults. CLI output lists up to 50 issues and the number omitted.
+The TUI lets you scroll through the full list.
+
+## Automation
+
+Given a password file mounted at `/run/secrets/db_password`, check the
+configuration without creating a file. Remove `--dry-run` to write it.
+
+```sh
+./configx generate --schema examples/config.schema.json \
+  --non-interactive --dry-run \
+  --set server.port=9090 --set server.tls=true \
+  --secret-file database.password=/run/secrets/db_password
+```
+
+For environment input, set `DB_PASSWORD` through your environment or CI
+secret store and run the following command.
+
+```sh
+./configx generate --schema examples/config.schema.json \
+  --non-interactive --from-env --output config.yaml
+```
+
+Values take precedence in this order, highest first.
+
+1. Interactive answers, unless `--non-interactive` is set
+2. Explicit `--set` or `--secret-file` bindings, last binding wins
+3. Schema `x-env` bindings when `--from-env` is enabled
+4. Existing YAML or JSON supplied with `--values FILE`
+5. Scalar schema defaults
+
+Use `--values config.yaml --only-missing` to focus the first missing
+required field in each section. All fields remain accessible for review.
+Defaults are applied on loading a section. Generation rewrites
+YAML and does not preserve comments or original formatting. Validation
+checks the file as supplied, without applying defaults. Failures exit
+nonzero. A dry run still prompts unless you request non-interactive mode.
+
+## Automatic schema detection
+
+`edit` and `validate` use the same schema for the form and validation.
+For example, put `service.schema.json` next to `service.yaml` or `service.yml`
+and run `configx edit service.yaml`. To share one schema across several files,
+add a [YAML Language Server modeline](https://github.com/redhat-developer/yaml-language-server#using-a-modeline)
+among the opening comments.
+
+```yaml
+# yaml-language-server: $schema=./schemas/service.schema.json
+port: 8080
+```
+
+The comment leaves the YAML data unchanged. Relative paths start at the
+YAML file’s directory. ConfigX uses the first applicable rule in this order.
+
+1. An explicit `--schema` overrides detection.
+2. A leading schema comment selects a local JSON schema or one of the two
+   Canonical URLs below. ConfigX maps those URLs to its offline snapshots.
+3. A first line of `#cloud-config` selects cloud-init. With an `autoinstall`
+   key, ConfigX opens the Ubuntu editor and checks both layers.
+4. A sibling `NAME.schema.json` supplies the schema for `NAME.yaml` or `NAME.yml`.
+5. Standalone `autoinstall.yaml` and `autoinstall.yml` use the Ubuntu profile.
+   ConfigX also recognizes version 1 with installer fields such as `identity`
+   or `early-commands`. A version number alone in an unrelated file is ambiguous.
+
+Automatic local references must stay inside the YAML directory or its
+subdirectories and fit within 8 MiB. For other locations or remote URLs,
+pass a trusted `--schema` explicitly. ConfigX never downloads a schema just
+because a file refers to it. Other editors may fetch a modeline URL.
+The existing single-document, object-root and schema feature limits apply.
+
+### Default schema comments
+
+`generate` and `edit` add a schema comment on save for built-in profiles
+and local JSON schemas in or below the output directory. ConfigX skips
+other locations and custom remote URLs by default. It preserves an existing
+modeline on ordinary edits. Adding just the first comment leaves all other
+bytes intact, including line endings.
+
+For Ubuntu cloud-config and Ventoy templates, `#cloud-config` remains the
+first line. The second line identifies the schema for the entire document.
+
+```yaml
+#cloud-config
+# yaml-language-server: $schema=https://raw.githubusercontent.com/canonical/cloud-init/main/cloudinit/config/schemas/schema-cloud-config-v1.json
+autoinstall:
+  version: 1
+```
+
+Standalone Ubuntu files use the Subiquity schema instead. To skip adding
+a comment, pass `--schema-comment=false`. This preserves existing comments
+when there are no other edits. For example, to review an unmarked file
+without adding a modeline, run
+
+```sh
+configx edit --schema-comment=false autoinstall.yaml
+```
+
+An explicit `--schema-comment` requests a reference even for a public
+schema URL. Avoid embedding private URLs. `generate` still requires `--schema`.
+
+## Schema sources
+
+`generate`, `edit` and `validate` accept a local file or an HTTP(S) URL
+through `--schema`. Both sources support JSON and YAML. For example, open
+the Ubuntu Autoinstall editor directly with Canonical's schema.
+
+```sh
+schema=https://raw.githubusercontent.com/canonical/subiquity/main/autoinstall-schema.json
+./configx generate --schema "$schema" --output autoinstall.yaml
+./configx validate --schema "$schema" --ready autoinstall.yaml
+./configx edit --schema "$schema" autoinstall.yaml
+```
+
+An explicit URL fetches the schema afresh on each invocation. For repeatable builds, pin a
+revision in the URL or use a local copy. Prefer HTTPS and trusted sources,
+especially with `--from-env`, since schemas can select environment variables
+to include in the output. Only the schema is downloaded. Values files
+stay local and external `$ref` downloads remain disabled.
+
+Downloads have a 20-second timeout, an 8 MiB limit and a maximum of five
+redirects. HTTPS redirects to HTTP, embedded credentials and URL fragments
+are rejected. A download failure leaves the destination unchanged.
+
+## Schema support
+
+See [the example schema](examples/config.schema.json). Use trusted schemas.
+Generation walks declared properties alphabetically. Open optional
+sections with Enter and fill the fields you need.
+In unattended mode an optional section is included when supplied via
+values, an override or an enabled environment binding. Use dotted paths
+for nested fields. Property names cannot contain dots or equals signs.
+
+- Use Enter to open nested forms, arrays and choices. For a list of
+  objects, press **a** to open a new item, edit its fields, then press
+  Esc to return to the list. An edit takes effect when applied. Simply
+  opening an empty optional section does not create it.
+- For free-form mappings, add a key and choose its value type. Schema
+  alternatives use a type menu. Common object properties from `allOf`
+  are combined and `if` / `then` / `else` can reveal fields and change
+  which fields are required. The compiled schema checks the complete
+  document. The editor cannot infer a unique form for every possible
+  combination of JSON Schema constraints.
+- With `--set`, pass arrays as JSON. Free-form objects and alternatives
+  without a single declared type also take JSON, including quotes for
+  JSON strings. Use `--values` for larger structures.
+- The form follows nonrecursive local JSON Pointer references to named
+  definitions. External references are disabled. Files must contain one
+  object with string keys and no YAML aliases.
+- `title`, `description`, `enum` and `default` guide prompts. `readOnly`
+  skips a scalar prompt. Use `required` for presence and `minLength` to
+  reject empty strings.
+- Mark secret strings with `writeOnly: true`, `x-sensitive: true` or
+  `--sensitive path`. String fields named `password` and `token` are
+  automatically protected. These fields reject schema defaults and
+  `--set`. Secret files are UTF-8 text with one trailing LF or CRLF
+  removed. For credentials embedded inside complex JSON, use a private
+  values file. The CLI cannot identify secrets inside arbitrary JSON.
+- Set `x-env` to an environment variable name for an optional binding.
+  Use `true` or `false` for booleans and decimal integers for ports.
+- Use `additionalProperties: false` on each object to reject extra keys
+  in values files. Flag overrides require declared paths.
+
+## Cloud-init and Ubuntu Autoinstall
+
+The built-in profiles use offline snapshots of Canonical's
+[cloud-init schema](https://raw.githubusercontent.com/canonical/cloud-init/main/cloudinit/config/schemas/schema-cloud-config-v1.json)
+and [Subiquity schema](https://raw.githubusercontent.com/canonical/subiquity/main/autoinstall-schema.json).
+ConfigX validates the outer cloud document, the installer settings and
+any nested `autoinstall.user-data` separately. The last section configures
+the installed system. Press **Enter** on `user-data` in the Ubuntu form to
+edit it by field or **e** to enter a JSON object. Its values stay hidden
+in the YAML preview. **F5** shows issues before saving.
+
+For general cloud-init provisioning without an installer, use
+
+```sh
+configx generate --schema builtin://cloud-init --output user-data
+configx validate --ready --schema builtin://cloud-init user-data
+```
+
+The general cloud-init editor expects a `#cloud-config` header on existing
+files. ConfigX uses the schema's module definitions to present fields.
+It leaves runtime defaults to cloud-init so unused modules stay absent.
+
+### Ubuntu Autoinstall commands
+
+Use Canonical's full schema directly. The commands below generate the
+inner Autoinstall v1 mapping. Supply a precomputed password hash in a
+private file. The CLI copies the hash as supplied.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/canonical/subiquity/main/autoinstall-schema.json \
+  -o subiquity.schema.json
+./configx generate --schema subiquity.schema.json --non-interactive \
+  --set version=1 --set identity.hostname=demo-host --set identity.username=demo \
+  --secret-file identity.password=/run/secrets/password-hash \
+  --set 'packages=["vim","git"]' --set ssh.install-server=true \
+  --output autoinstall.yaml
+./configx validate --schema subiquity.schema.json autoinstall.yaml
+```
+
+### Interactive walkthrough
+
+`configx` opens the launcher. To open the built-in Ubuntu editor directly, run
+
+```sh
+configx generate --schema builtin://ubuntu-autoinstall --cloud-config --output autoinstall.yaml
+```
+
+1. Open **identity** with Enter. Version 1 is already set.
+2. Open **hostname**, fill it in and press Enter. Do the same for
+   **username** and **password**. Paste a precomputed password hash
+   generated separately, for example with `openssl passwd -6`. The editor
+   checks the shape of the hash and does not verify the password.
+3. Open **groups** and choose **Group list**. Press **a**, type a group
+   name and press Enter. Repeat for more groups. The other option,
+   **Append or override**, opens separate lists. Esc goes back one level.
+4. Configure SSH, packages, storage or other sections as needed. For
+   example, open **snaps**, press **a**, open **name** and type the snap
+   name. Use Space to toggle **classic**. Press F2 to inspect the YAML.
+5. Press **r** to review. Esc returns to editing. Press **s** to confirm
+   the destination shown on screen. An existing file is replaced.
+
+#### Choose a storage layout
+
+In either built-in Ubuntu profile, open **storage → Guided layout → Layout type**.
+Select **direct** for standard partitions or **lvm** for logical volumes.
+The available settings change with the layout. For LVM, **LVM root size**
+offers **scaled** or **all**. An encryption passphrase is hidden in the editor
+but stored in plaintext in the saved file.
+
+Open **Target disk → Disk serial** and enter the target machine’s ID_SERIAL.
+ConfigX writes matching rules without probing or modifying any disks.
+**Installation can erase the selected drive.** Without a match, Ubuntu normally
+selects the largest disk. An empty match can select any disk. Verify the match
+and [installer support for your layout](https://canonical-subiquity.readthedocs-hosted.com/en/latest/reference/autoinstall-reference.html#storage)
+before booting.
+
+For custom partitioning, choose **Manual actions** instead of **Guided layout**.
+Press **a** to add an action, **J/K** to reorder and **F5** to check for
+missing IDs, missing types or conflicting layouts. These checks do not simulate
+the installer. Press **e** on **storage** to replace the entire mapping with JSON.
+
+#### Configure the target network
+
+Open **network** in the built-in Ubuntu editor. Version 2 is filled in when
+you configure the section. Choose **Renderer** if you want to specify
+NetworkManager or networkd. Select **Ethernet** or **Wi-Fi**, press **a**,
+then enter the interface name on the target machine.
+
+- For DHCP, enable **IPv4 DHCP** or **IPv6 DHCP**.
+- For static IPv4, turn off **IPv4 DHCP**. Under **Static addresses**, press
+  **a** and enter an address with its prefix, such as `192.0.2.10/24`.
+  Under **Gateway and routes**, press **a** and enter the router IP in
+  **Gateway**. The destination defaults to `default`. Under **DNS → DNS
+  servers**, press **a** for each server IP.
+- For Wi-Fi, open **Access points**, press **a** and enter the SSID.
+  Enter the **Wi-Fi password** in the hidden prompt. For an open network,
+  press **0** inside the new SSID to store an empty mapping.
+
+The YAML preview and diff mask the network. The saved file contains Wi-Fi
+passwords in plaintext. Keep it private. Editing the configuration does
+not apply it to the current machine. Existing wrapped Netplan mappings
+and additional keys survive guided edits.
+
+#### Review the installation
+
+Press **r** to check disk selection, partitioning and encryption, network
+addressing, the account, SSH settings, installation source and shutdown
+action. Scroll for individual fields. For private selectors such as disk
+serials, the review shows the kind of match. Verify the actual match on
+the target before installing. Press **Esc** to revise or **s** to save.
+
+#### Check readiness
+
+For built-in Ubuntu configurations, **F5**, `configx validate --ready` and
+batch generation share storage and network checks. They catch conflicting
+layouts, incomplete manual actions, malformed IP addresses, routes and DNS
+entries, and missing Wi-Fi access points. Plain `validate` remains a schema
+check. ConfigX does not simulate Curtin or verify network reachability.
+
+
+For the full Subiquity schema, generation requires an identity with
+nonblank hostname, username and a hash-shaped password, or a non-empty
+`user-data` object in place of identity. With the latter, verify login access
+yourself. These checks are specific to generation. Standalone `validate` without `--ready`
+reports schema validity, which permits `version: 1` alone. The
+[minimal example](examples/autoinstall.schema.json) remains available
+for offline demonstrations.
+
+### NoCloud delivery
+
+The launcher defaults to cloud-config. The explicit Ubuntu `generate` command
+keeps its standalone default for existing scripts. For
+[delivery through cloud-init](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html),
+use `--cloud-config --output user-data` to create the NoCloud file with the
+`#cloud-config` header and a top-level `autoinstall` mapping.
+
+```sh
+configx generate --schema builtin://ubuntu-autoinstall --non-interactive \
+  --values autoinstall.yaml --cloud-config --output user-data
+configx validate --schema builtin://ubuntu-autoinstall --ready user-data
+```
+
+With the Ubuntu profile, `edit`, `validate` and `generate --values` recognize
+that header automatically. They operate on the inner mapping. The editor
+preserves sibling cloud-init settings. Use **Cloud-init** to edit those
+siblings. Additional cloud-init checks apply to the built-in schemas.
+Custom schema paths and URLs use the supplied schema for validation.
+The `user-data` file contains secrets. Keep it
+private and out of version control.
+
+[Canonical's installer checks](https://canonical-subiquity.readthedocs-hosted.com/en/latest/reference/autoinstall-schema.html)
+go beyond schema validation. A saved file does not establish a successful
+installation or working login.
+
+## Profiles
+
+The [Ubuntu profile](profiles/ubuntu-autoinstall/profile.yaml) declares the
+schema fields used for automatic matching, fixed values, validation rules,
+editor order, hints, branch labels and preview privacy. Matching uses the
+schema contents and is independent of the file name. The binary embeds
+`profiles/*/profile.yaml` at build time. Rebuild after editing a profile.
+A schema with no matching profile uses the generic editor.
+
+### YAML field order
+
+The profile’s `outputOrder` controls the interactive sections, search results,
+review, YAML preview, drafts and saved files. For example, a profile can declare
+
+```yaml
+outputOrder:
+  "": [version, locale, keyboard, timezone, source, identity]
+  identity: [hostname, realname, username, password, groups]
+  storage.config[]: [id, type, device, path]
+```
+
+The empty path selects the profile root. Use dots for nested mappings, `[]` for each list item and
+`*` for named entries such as network interfaces. ConfigX emits the listed keys that are present,
+then sorts remaining keys alphabetically. List items keep their original
+order. New YAML uses two-space indentation.
+
+The built-in Ubuntu rules apply inside `autoinstall:` and to standalone
+files. The built-in cloud-init rules also apply inside `user-data`.
+Adding a missing modeline alone leaves key order unchanged. To reorder an
+existing file, generate a separate output with `--values` and `--output`.
+
+## Development
+
+```sh
+go test ./...
+go vet ./...
+task cli:build
+export AUTOINSTALL_SCHEMA="$PWD/profiles/ubuntu-autoinstall/subiquity.schema.json"
+go test -race -count=1 ./...
+python3 tests/launcher.py
+python3 tests/network.py
+python3 tests/autoinstall.py "$AUTOINSTALL_SCHEMA"
+```
+
+The Go matrix visits each declared Subiquity field. It checks scalar
+controls, raw overrides, structured editing, undo and redo, redacted
+preview, review, resizing and randomized navigation. The optional
+Linux terminal suite needs Python 3, PyYAML, jsonschema and
+pexpect. It prints the schema digest and checks coverage of the exact set
+of top-level keys, so upstream changes are visible. It uses synthetic data
+in a temporary directory and never starts an installer. The network test
+also generates NetworkManager profiles in an isolated root when the
+Netplan generator and configure helper are installed.
+
+### Disposable Ubuntu Desktop VM test
+
+The optional [VM test](tests/vm/desktop.py) checks the default schema comment
+and boots the ISO directly using NoCloud. It bypasses the Ventoy menu.
+The test uses a synthetic account,
+a random password hash and [test-only installer settings](tests/vm/desktop.yaml).
+The fixture selects a direct disk layout. **Never apply it to a physical
+machine.** The script only attaches a fresh, sparse 40 GiB virtual disk for
+writing, with read-only installation and seed media. Networking is disabled.
+It needs Python 3, PyYAML, OpenSSL and genisoimage. Booting also requires
+xorriso, qemu-img and qemu-system-x86_64.
+
+```sh
+python3 tests/vm/desktop.py --prepare-only
+python3 tests/vm/desktop.py --iso /path/to/ubuntu-desktop-amd64.iso
+```
+
+Use a trusted ISO containing the `ubuntu-desktop-minimal` source. The VM
+uses four vCPUs and 4 GiB RAM. Point `TMPDIR` at a filesystem with enough
+space for the guest. The script prefers KVM, falls back to software
+emulation and defaults to a 3600-second timeout. It requires the guest's
+early command, a late check for the expected target hostname and user, and
+a clean QEMU exit with no installer error marker. It does not reboot into
+the installed system or test a login. Temporary guest files are discarded.

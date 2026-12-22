@@ -1,0 +1,22 @@
+locale: en_US.UTF-8
+keyboard:
+  layout: us
+timezone: Europe/Rome
+storage:
+  layout:
+    name: direct
+source:
+  id: ubuntu-desktop-minimal
+  search_drivers: false
+apt:
+  geoip: false
+  fallback: offline-install
+refresh-installer:
+  update: false
+early-commands:
+ - "echo CB_INSTALLER_ACCEPTED >/dev/ttyS0"
+late-commands:
+ - "grep -q '^cbdemo:' /target/etc/passwd && grep -qx cb-guest /target/etc/hostname && echo CB_TARGET_VERIFIED >/dev/ttyS0"
+error-commands:
+ - "echo CB_INSTALL_FAILED >/dev/ttyS0"
+shutdown: poweroff

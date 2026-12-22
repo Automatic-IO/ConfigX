@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ubuntu Autoinstall v1 minimal identity example",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "identity"],
+  "properties": {
+    "version": { "type": "integer", "const": 1, "default": 1, "readOnly": true },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hostname", "username", "password"],
+      "properties": {
+        "hostname": { "type": "string", "minLength": 1 },
+        "username": { "type": "string", "minLength": 1 },
+        "password": {
+          "title": "Precomputed password hash",
+          "description": "Supply a password hash. The CLI does not hash plaintext.",
+          "type": "string",
+          "minLength": 1,
+          "writeOnly": true
+        }
+      }
+    }
+  }
+}

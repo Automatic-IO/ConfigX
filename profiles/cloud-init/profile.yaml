@@ -1,0 +1,14 @@
+title: Cloud-init
+choicesFile: ubuntu-autoinstall/choices.yaml
+match: [cloud_init_modules, cloud_final_modules, ssh_pwauth, write_files, autoinstall]
+outputOrder:
+  "": [autoinstall, hostname, fqdn, locale, keyboard, timezone, users, ssh_authorized_keys, package_update, package_upgrade, packages, write_files, runcmd]
+  keyboard: [layout, model, variant, options]
+  users[]: [name, gecos, groups, shell, sudo, lock_passwd, passwd, ssh_authorized_keys]
+  write_files[]: [path, owner, permissions, encoding, content]
+private: [lxd, snap, autoinstall, password, user, users, chpasswd, write_files, ssh_keys, ssh_authorized_keys, runcmd, bootcmd, apt, ansible, chef, ubuntu_pro, ubuntu_advantage, rh_subscription, landscape, wireguard, puppet, salt_minion, mcollective, reporting, phone_home, yum_repos, random_seed]
+hints:
+  autoinstall: Use the Ubuntu Autoinstall profile for installer-specific controls.
+  users: Accounts on the target system. Values are hidden in the preview.
+  write_files: Files to create on the target system. Contents are hidden in the preview.
+  hostname: Short hostname of the target system.

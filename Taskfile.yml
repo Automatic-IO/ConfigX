@@ -1,0 +1,25 @@
+version: '3'
+
+tasks:
+  cli:build:
+    desc: Build ./configx for the local Linux machine
+    preconditions:
+      - sh: test "$(uname -s)" = Linux
+        msg: configx builds currently support Linux only.
+    cmds:
+      - GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -o ./configx ./cmd/configx
+
+  cli:install:
+    desc: Build and install configx system-wide in /usr/local/bin
+    deps: [cli:build]
+    env:
+      DESTDIR: '{{.DESTDIR | default ""}}'
+    cmds:
+      - |
+        if [ -n "$DESTDIR" ]; then
+          install -D -m 0755 ./configx "$DESTDIR/usr/local/bin/configx"
+        elif [ "$(id -u)" = 0 ]; then
+          install -D -m 0755 ./configx /usr/local/bin/configx
+        else
+          sudo install -D -m 0755 ./configx /usr/local/bin/configx
+        fi
