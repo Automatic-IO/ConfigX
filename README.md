@@ -805,6 +805,8 @@ not measure hardware compatibility or successful execution of every module.
 
 ## Development
 
+See the [v0.1.0 release checklist](docs/release-v0.1.0.md) for verification results and publication steps.
+
 Run `task check` for inventory, Go race tests, vet, terminal tests,
 delivery checks and disposable seed preparation. The delivery checks use
 the installed cloud-init validator when available. Set
